@@ -21,8 +21,10 @@ Diagnostics are emitted as GitHub Actions annotations, for example `::warning fi
 For MCP clients, start one stdio server per workspace:
 
 ```sh
-lugo --mcp /path/to/project
+lugo --mcp
 ```
+
+Without a path, Lugo uses the server process's current working directory. Pass `lugo --mcp /path/to/project` when the client starts servers elsewhere.
 
 The extension also registers MCP servers for local workspace folders in VS Code and supported versions of Cursor. Enable the Lugo tools in your editor's MCP or agent settings. See the [MCP guide](docs/mcp.md) for tools, resources and edit safeguards.
 
