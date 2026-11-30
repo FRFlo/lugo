@@ -51,6 +51,27 @@ func TestBuildDebugExportRejectsOversizedPayload(t *testing.T) {
 	}
 }
 
+func TestBuildDebugExportWorkspaceOnly(t *testing.T) {
+	server := NewServer("test-version")
+	server.MaxFileSize = 4 << 20
+	workspace := &Document{Server: server, URI: "file:///workspace/main.lua", IsWorkspace: true, Tree: parseResolverLua(t, []byte("return 1\n"))}
+	library := &Document{Server: server, URI: "file:///stdlib/native.lua", IsLibrary: true, Tree: parseResolverLua(t, []byte("return 2\n"))}
+	server.Documents[workspace.URI] = workspace
+	server.Documents[library.URI] = library
+
+	content, err := server.buildDebugExport(DebugExportParams{Categories: []string{debugExportCategoryAST}, WorkspaceOnly: true})
+	if err != nil {
+		t.Fatalf("buildDebugExport() error = %v", err)
+	}
+	var payload debugExportPayload
+	if err := json.Unmarshal([]byte(content), &payload); err != nil {
+		t.Fatalf("invalid export JSON: %v", err)
+	}
+	if len(payload.Documents) != 1 || payload.Documents[0].URI != workspace.URI || len(payload.Documents[0].AST) == 0 {
+		t.Fatalf("workspace-only export documents = %#v, want only AST for %s", payload.Documents, workspace.URI)
+	}
+}
+
 func TestBuildDebugExportPreservesMarshalIndentAndExactLimit(t *testing.T) {
 	server := NewServer(`version "quoted" \\`)
 	server.RootURI = "file:///workspace/\"quoted\""

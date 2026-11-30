@@ -949,7 +949,8 @@ type LinkedEditingRanges struct {
 
 // DebugExportParams represents parameters for the custom debugExport request.
 type DebugExportParams struct {
-	Categories []string `json:"categories,omitempty"`
+	Categories    []string `json:"categories,omitempty"`
+	WorkspaceOnly bool     `json:"workspaceOnly,omitempty"`
 }
 
 // DebugExportResult represents the result of the custom debugExport request.

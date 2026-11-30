@@ -45,10 +45,18 @@ type server struct {
 	// workspaceMu protects direct reads of LSP workspace maps while reindexing
 	// replaces the index. The LSP serializes requests internally, but summary
 	// reads those maps directly.
-	workspaceMu   sync.RWMutex
-	freshnessMu   sync.Mutex
-	freshness     workspaceFreshness
-	observability observability
+	workspaceMu       sync.RWMutex
+	freshnessMu       sync.Mutex
+	freshness         workspaceFreshness
+	observability     observability
+	codeActionsMu     sync.Mutex
+	issuedCodeActions map[string]issuedCodeAction
+}
+
+type issuedCodeAction struct {
+	uri            string
+	sourceHash     string
+	overlayVersion int
 }
 
 type workspaceFreshness struct {
@@ -64,6 +72,10 @@ type reindexArgs struct {
 type toolArgs struct {
 	Method string         `json:"method"`
 	Params map[string]any `json:"params,omitempty"`
+}
+
+type resolveCodeActionArgs struct {
+	Action json.RawMessage `json:"action"`
 }
 
 type fileArgs struct {
@@ -124,14 +136,16 @@ type fiveMContractManifestOutput struct {
 }
 
 type workspaceEditArgs struct {
-	Edits        []workspaceFileEdits      `json:"edits"`
-	Changes      map[string][]lsp.TextEdit `json:"changes,omitempty"`
-	SourceHashes map[string]string         `json:"sourceHashes,omitempty"`
+	Edits          []workspaceFileEdits      `json:"edits"`
+	Changes        map[string][]lsp.TextEdit `json:"changes,omitempty"`
+	SourceHashes   map[string]string         `json:"sourceHashes,omitempty"`
+	SourceVersions map[string]int            `json:"sourceVersions,omitempty"`
 }
 
 type workspaceFileEdits struct {
 	Path         string         `json:"path"`
 	SourceHash   string         `json:"sourceHash,omitempty"`
+	Version      *int           `json:"version,omitempty"`
 	ExpectedHash string         `json:"expectedHash,omitempty"`
 	Hash         string         `json:"hash,omitempty"`
 	Edits        []lsp.TextEdit `json:"edits"`
@@ -174,7 +188,7 @@ func Run(root string) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("resolve MCP workspace: %w", err)
 	}
-	workspace, err := lsp.NewMCPWorkspace(abs)
+	workspace, err := NewWorkspaceWithInitialOptions(abs, os.Getenv("LUGO_MCP_OPTIONS"))
 	if err != nil {
 		return fmt.Errorf("initialize MCP workspace: %w", err)
 	}
@@ -228,6 +242,15 @@ func (s *server) instrumentProtocol(m *mcp.Server) {
 }
 
 func (s *server) registerTools(m *mcp.Server) {
+	s.registerDocumentTools(m)
+	s.registerConfigurationTools(m)
+	s.registerNavigationTools(m)
+	s.registerLibraryTools(m)
+	s.registerStatusTools(m)
+	s.registerWorkspaceFixTools(m)
+	s.registerASTTools(m)
+	s.registerApplyEditTools(m)
+	s.registerFileTools(m)
 	fileSchema := schema(`{"type":"object","required":["path"],"properties":{"path":{"type":"string"},"options":{"type":"object"}}}`)
 	positionSchema := schema(`{"type":"object","required":["path","line","character"],"properties":{"path":{"type":"string"},"line":{"type":"integer","minimum":0},"character":{"type":"integer","minimum":0},"includeDeclaration":{"type":"boolean"}}}`)
 	rangeSchema := schema(`{"type":"object","required":["path","line","character","endLine","endCharacter"],"properties":{"path":{"type":"string"},"line":{"type":"integer","minimum":0},"character":{"type":"integer","minimum":0},"endLine":{"type":"integer","minimum":0},"endCharacter":{"type":"integer","minimum":0},"options":{"type":"object"},"context":{"type":"object"}}}`)
@@ -235,7 +258,7 @@ func (s *server) registerTools(m *mcp.Server) {
 	renameSchema := schema(`{"type":"object","required":["path","line","character","newName"],"properties":{"path":{"type":"string"},"line":{"type":"integer","minimum":0},"character":{"type":"integer","minimum":0},"newName":{"type":"string"}}}`)
 	workspaceOutputSchema := schema(`{"type":"object","required":["root","documents","resources"],"properties":{"root":{"type":"string"},"documents":{"type":"array","items":{"type":"string"}},"resources":{"type":"array","items":{"type":"object"}}}}`)
 	objectOutputSchema := schema(`{"type":"object"}`)
-	editSchema := schema(`{"type":"object","properties":{"edits":{"type":"array","items":{"type":"object","required":["path","edits"],"properties":{"path":{"type":"string"},"sourceHash":{"type":"string"},"expectedHash":{"type":"string"},"edits":{"type":"array"}}}},"changes":{"type":"object"},"sourceHashes":{"type":"object"}}}`)
+	editSchema := schema(`{"type":"object","properties":{"edits":{"type":"array","items":{"type":"object","required":["path","edits"],"properties":{"path":{"type":"string"},"sourceHash":{"type":"string"},"version":{"type":"integer","minimum":0},"expectedHash":{"type":"string"},"edits":{"type":"array"}}}},"changes":{"type":"object"},"sourceHashes":{"type":"object"},"sourceVersions":{"type":"object","additionalProperties":{"type":"integer","minimum":0}}}}`)
 	for _, capability := range []struct {
 		name, method, description string
 		input                     json.RawMessage
@@ -275,6 +298,11 @@ func (s *server) registerTools(m *mcp.Server) {
 		Description: "Advanced escape hatch for an arbitrary supported LSP method. Prefer the dedicated lugo_* capability tools whenever available.",
 		InputSchema: schema(`{"type":"object","required":["method"],"properties":{"method":{"type":"string"},"params":{"type":"object"}}}`),
 	}, s.lspRequest)
+	s.tool(m, &mcp.Tool{
+		Name:        "lugo_resolve_code_action",
+		Description: "Resolve a deferred code action and return its workspace edit without changing files.",
+		InputSchema: schema(`{"type":"object","required":["action"],"properties":{"action":{"type":"object"}}}`),
+	}, s.resolveCodeAction)
 	s.tool(m, &mcp.Tool{
 		Name:         "lugo_workspace",
 		Description:  "Summarize indexed Lua documents and FiveM resources in the active workspace.",
@@ -374,7 +402,7 @@ func (s *server) documentResource(_ context.Context, req *mcp.ReadResourceReques
 	if err != nil {
 		return nil, fmt.Errorf("invalid document resource URI: %w", err)
 	}
-	file, err := s.safePath(path)
+	file, err := s.readPath(path)
 	if err != nil {
 		return nil, err
 	}
@@ -473,6 +501,14 @@ func (s *server) tool(m *mcp.Server, tool *mcp.Tool, handler mcp.ToolHandler) {
 			}
 			s.logBoundary(ctx, "tool", tool.Name, status, err)
 		}()
+		if os.Getenv("LUGO_MCP_SYNC_DIR") != "" {
+			state := s.snapshotState()
+			state.requestMu.Lock()
+			defer state.requestMu.Unlock()
+			if err = s.importVSCodeSnapshot(ctx); err != nil {
+				return nil, fmt.Errorf("import VS Code snapshot: %w", err)
+			}
+		}
 		return handler(ctx, req)
 	})
 }
@@ -572,6 +608,98 @@ func (s *server) lspRequest(ctx context.Context, req *mcp.CallToolRequest) (*mcp
 	return textResult(string(result)), nil
 }
 
+// resolveCodeAction accepts only deferred actions from this workspace. The
+// LSP resolver recomputes the edit from the current AST; the supplied action
+// edit is never applied or trusted.
+func (s *server) resolveCodeAction(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	var args resolveCodeActionArgs
+	if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
+		return nil, err
+	}
+	if len(args.Action) == 0 || !json.Valid(args.Action) {
+		return nil, fmt.Errorf("action is required and must be a JSON object")
+	}
+	var action struct {
+		Data map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(args.Action, &action); err != nil || action.Data == nil {
+		return nil, fmt.Errorf("action has no deferred resolution data")
+	}
+	uri, _ := action.Data["uri"].(string)
+	if uri == "" {
+		return nil, fmt.Errorf("action data has no document URI")
+	}
+	if err := s.validateAdvancedURI(uri); err != nil {
+		return nil, err
+	}
+	parsed, _ := url.Parse(uri)
+	path := filepath.FromSlash(parsed.Path)
+	if len(path) >= 3 && path[0] == filepath.Separator && path[2] == ':' {
+		path = path[1:]
+	}
+	resolvedPath, err := s.confinedPath(path)
+	if err != nil {
+		return nil, err
+	}
+	if uri != s.workspace.MCPDocumentURI(resolvedPath) {
+		return nil, fmt.Errorf("action URI is not the canonical URI for a workspace document")
+	}
+	actionType, _ := action.Data["type"].(string)
+	supported := map[string]bool{"invertCondition": true, "earlyReturn": true, "optimizeTableInsert": true, "convertMethodSig": true, "mergeNestedIf": true, "splitMultiAssign": true, "swapIfElse": true, "removeParen": true, "forNumToIpairs": true, "indexToMember": true, "memberToIndex": true}
+	if !supported[actionType] {
+		return nil, fmt.Errorf("action type %q cannot be resolved", actionType)
+	}
+	nodeID, ok := action.Data["nodeId"].(float64)
+	if !ok || nodeID < 1 || nodeID != float64(uint64(nodeID)) {
+		return nil, fmt.Errorf("action has an invalid node ID")
+	}
+	// Only resolve actions emitted by lugo_code_actions. Comparing the complete
+	// serialized action prevents callers from changing its data or supplying a
+	// hand-built node/type pair.
+	var decodedAction any
+	if err := json.Unmarshal(args.Action, &decodedAction); err != nil {
+		return nil, err
+	}
+	canonical, err := json.Marshal(decodedAction)
+	if err != nil {
+		return nil, err
+	}
+	key := sourceHash(canonical)
+	s.workspaceMu.Lock()
+	defer s.workspaceMu.Unlock()
+	s.codeActionsMu.Lock()
+	issued, exists := s.issuedCodeActions[key]
+	s.codeActionsMu.Unlock()
+	if !exists || issued.uri != uri {
+		return nil, fmt.Errorf("action was not issued by lugo_code_actions or is no longer valid")
+	}
+	currentSource := s.workspace.Documents[uri]
+	if currentSource == nil || sourceHash(currentSource.Source()) != issued.sourceHash {
+		return nil, fmt.Errorf("action is stale; request fresh code actions")
+	}
+	currentOverlayVersion := 0
+	if state, ok := documentOverlayStates.Load(s); ok {
+		currentOverlayVersion = state.(*documentOverlayState).versions[filepath.ToSlash(filepath.Clean(resolvedPath))]
+	}
+	if currentOverlayVersion != issued.overlayVersion {
+		return nil, fmt.Errorf("action is stale; request fresh code actions")
+	}
+	// For disk-backed documents, also detect edits made since indexing. The
+	// indexed AST hash above remains the binding for the action; the disk hash
+	// is an additional freshness check, never the action identity by itself.
+	if currentOverlayVersion == 0 {
+		diskSource, err := os.ReadFile(resolvedPath)
+		if err != nil || sourceHash(diskSource) != issued.sourceHash {
+			return nil, fmt.Errorf("action is stale; request fresh code actions")
+		}
+	}
+	result, err := s.request(ctx, "codeAction/resolve", args.Action)
+	if err != nil {
+		return nil, err
+	}
+	return textResult(string(result)), nil
+}
+
 func (s *server) capability(method string) func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var args capabilityArgs
@@ -582,11 +710,10 @@ func (s *server) capability(method string) func(context.Context, *mcp.CallToolRe
 		if method == "workspace/symbol" {
 			params["query"] = args.Query
 		} else {
-			path, err := s.safePath(args.Path)
+			uri, _, _, err := s.documentReference(args.Path)
 			if err != nil {
 				return nil, err
 			}
-			uri := s.workspace.MCPDocumentURI(path)
 			params["textDocument"] = map[string]string{"uri": uri}
 			params["position"] = map[string]int{"line": args.Line, "character": args.Character}
 		}
@@ -615,9 +742,55 @@ func (s *server) capability(method string) func(context.Context, *mcp.CallToolRe
 		if err != nil {
 			return nil, err
 		}
+		if method == "textDocument/codeAction" {
+			s.workspaceMu.Lock()
+			defer s.workspaceMu.Unlock()
+		}
 		result, err := s.request(ctx, method, data)
 		if err != nil {
 			return nil, err
+		}
+		if method == "textDocument/codeAction" {
+			var actions []json.RawMessage
+			if err := json.Unmarshal(result, &actions); err != nil {
+				return nil, err
+			}
+			uri := params["textDocument"].(map[string]string)["uri"]
+			doc := s.workspace.Documents[uri]
+			if doc == nil {
+				return nil, fmt.Errorf("document is no longer indexed")
+			}
+			hash := sourceHash(doc.Source())
+			version := 0
+			if state, ok := documentOverlayStates.Load(s); ok {
+				version = state.(*documentOverlayState).versions[filepath.ToSlash(filepath.Clean(doc.Path))]
+			}
+			issued := make(map[string]issuedCodeAction, len(actions))
+			for _, raw := range actions {
+				var action struct {
+					Data map[string]any `json:"data"`
+				}
+				if json.Unmarshal(raw, &action) != nil || action.Data == nil {
+					continue
+				}
+				var decoded any
+				if json.Unmarshal(raw, &decoded) != nil {
+					continue
+				}
+				canonical, _ := json.Marshal(decoded)
+				issued[sourceHash(canonical)] = issuedCodeAction{uri: uri, sourceHash: hash, overlayVersion: version}
+			}
+			s.codeActionsMu.Lock()
+			if s.issuedCodeActions == nil {
+				s.issuedCodeActions = make(map[string]issuedCodeAction)
+			}
+			for key, value := range issued {
+				s.issuedCodeActions[key] = value
+			}
+			if len(s.issuedCodeActions) > 1024 {
+				s.issuedCodeActions = issued
+			}
+			s.codeActionsMu.Unlock()
 		}
 		return textResult(string(result)), nil
 	}
@@ -639,7 +812,7 @@ func (s *server) diagnostics(ctx context.Context, req *mcp.CallToolRequest) (*mc
 	if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
 		return nil, err
 	}
-	path, err := s.safePath(args.Path)
+	uri, _, _, err := s.documentReference(args.Path)
 	if err != nil {
 		return nil, err
 	}
@@ -648,7 +821,7 @@ func (s *server) diagnostics(ctx context.Context, req *mcp.CallToolRequest) (*mc
 	lspCtx := lsp.WithTraceContext(ctx, lsp.TraceContext{TraceID: trace.id, SpanID: trace.id})
 	lsp.RecordTelemetry(lspCtx, "lugo.lsp.request.start", map[string]any{"method": "textDocument/publishDiagnostics"})
 	s.workspaceMu.RLock()
-	result, err := s.workspace.MCPDiagnostics(s.workspace.MCPDocumentURI(path))
+	result, err := s.workspace.MCPDiagnostics(uri)
 	s.workspaceMu.RUnlock()
 	lsp.RecordTelemetry(lspCtx, "lugo.lsp.request.finish", map[string]any{"method": "textDocument/publishDiagnostics", "duration_ms": time.Since(start).Milliseconds()})
 	if err != nil {
@@ -668,7 +841,7 @@ func (s *server) reindex(ctx context.Context, req *mcp.CallToolRequest) (*mcp.Ca
 	}
 	paths := make([]string, 0, len(args.Paths))
 	for _, name := range args.Paths {
-		if _, err := s.safePath(name); err != nil {
+		if _, err := s.documentPath(name); err != nil {
 			return nil, err
 		}
 		paths = append(paths, filepath.ToSlash(filepath.Clean(name)))
@@ -718,11 +891,10 @@ func (s *server) symbolContext(ctx context.Context, req *mcp.CallToolRequest) (*
 	if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
 		return nil, err
 	}
-	path, err := s.safePath(args.Path)
+	uri, _, _, err := s.documentReference(args.Path)
 	if err != nil {
 		return nil, err
 	}
-	uri := s.workspace.MCPDocumentURI(path)
 	position := map[string]int{"line": args.Line, "character": args.Character}
 	request := func(method string) (json.RawMessage, error) {
 		params := map[string]any{"textDocument": map[string]string{"uri": uri}, "position": position}
@@ -789,8 +961,8 @@ func (s *server) workspaceStatus(_ context.Context, _ *mcp.CallToolRequest) (*mc
 		if len(path) >= 3 && path[0] == filepath.Separator && path[2] == ':' {
 			path = path[1:]
 		}
-		rel, err := filepath.Rel(s.root, path)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		rel, ok := s.declaredDocumentPath(path)
+		if !ok {
 			return nil, fmt.Errorf("indexed document escapes workspace root: %s", uri)
 		}
 		documents = append(documents, filepath.ToSlash(rel))
@@ -1094,7 +1266,7 @@ func newServer(workspace *lsp.Server, root string) (*server, error) {
 func (s *server) currentFreshness() (workspaceFreshness, error) {
 	// Hashing walks and reads workspace files, so do it before taking the
 	// freshness mutex. This keeps status snapshots responsive during slow I/O.
-	current, err := workspaceSourceHash(s.root)
+	current, err := s.workspaceFreshnessHash()
 	if err != nil {
 		return workspaceFreshness{}, err
 	}
@@ -1110,7 +1282,7 @@ func (s *server) currentFreshness() (workspaceFreshness, error) {
 }
 
 func (s *server) captureFreshness() (workspaceFreshness, error) {
-	hash, err := workspaceSourceHash(s.root)
+	hash, err := s.workspaceFreshnessHash()
 	if err != nil {
 		return workspaceFreshness{}, err
 	}
@@ -1119,6 +1291,135 @@ func (s *server) captureFreshness() (workspaceFreshness, error) {
 	result := s.freshness
 	s.freshnessMu.Unlock()
 	return result, nil
+}
+
+// declaredRoots returns only the folders explicitly configured on the LSP
+// workspace. The primary root is always present; no sibling discovery occurs.
+func (s *server) declaredRoots() []string {
+	s.workspaceMu.RLock()
+	defer s.workspaceMu.RUnlock()
+	return s.declaredRootsLocked()
+}
+
+// declaredRootsLocked reads workspace folders while the caller holds either
+// workspaceMu for reading or writing. Keep lock ownership explicit so callers
+// doing an atomic workspace operation do not recursively acquire the RWMutex.
+func (s *server) declaredRootsLocked() []string {
+	if s.workspace == nil {
+		return []string{s.root}
+	}
+	folders := append([]string(nil), s.workspace.WorkspaceFolders...)
+	if len(folders) == 0 {
+		return []string{s.root}
+	}
+	roots := make([]string, 0, len(folders))
+	for _, uri := range folders {
+		parsed, err := url.Parse(uri)
+		if err == nil && parsed.Scheme == "file" {
+			path := filepath.FromSlash(parsed.Path)
+			if len(path) >= 3 && path[0] == filepath.Separator && path[2] == ':' {
+				path = path[1:]
+			}
+			roots = append(roots, path)
+		}
+	}
+	return roots
+}
+
+func (s *server) workspaceFreshnessHash() (string, error) {
+	roots := s.declaredRoots()
+	if len(roots) == 1 {
+		return mcpFreshnessSourceHash(roots[0])
+	}
+	var entries []string
+	for _, root := range roots {
+		hash, err := mcpFreshnessSourceHash(root)
+		if err != nil {
+			return "", err
+		}
+		entries = append(entries, filepath.Clean(root)+"\x00"+hash)
+	}
+	sort.Strings(entries)
+	return sourceHash([]byte(strings.Join(entries, "\n"))), nil
+}
+
+func (s *server) declaredDocumentPath(path string) (string, bool) {
+	for _, root := range s.declaredRoots() {
+		rel, err := filepath.Rel(root, path)
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+			if filepath.Clean(root) == filepath.Clean(s.root) {
+				return filepath.ToSlash(rel), true
+			}
+			selector := s.declaredRootSelector(root)
+			return filepath.ToSlash(filepath.Join("@"+selector, rel)), true
+		}
+	}
+	return "", false
+}
+
+// declaredRootSelector keeps the historical @folder form when it uniquely
+// identifies a secondary root. Duplicate basenames receive stable numeric
+// suffixes ordered by their cleaned root paths.
+func (s *server) declaredRootSelector(root string) string {
+	return s.declaredRootSelectorFromRoots(root, s.declaredRoots())
+}
+
+func (s *server) declaredRootSelectorFromRoots(root string, declaredRoots []string) string {
+	root = filepath.Clean(root)
+	var roots []string
+	counts := make(map[string]int)
+	for _, candidate := range declaredRoots {
+		candidate = filepath.Clean(candidate)
+		if candidate != filepath.Clean(s.root) {
+			roots = append(roots, candidate)
+			counts[filepath.Base(candidate)]++
+		}
+	}
+	sort.Strings(roots)
+	reserved := make(map[string]bool)
+	for base, count := range counts {
+		if count == 1 {
+			reserved[base] = true
+		}
+	}
+	assigned := make(map[string]string, len(roots))
+	used := make(map[string]bool, len(roots))
+	for _, candidate := range roots {
+		base := filepath.Base(candidate)
+		if counts[base] == 1 {
+			assigned[candidate] = base
+			used[base] = true
+		}
+	}
+	for i, candidate := range roots {
+		base := filepath.Base(candidate)
+		if counts[base] == 1 {
+			continue
+		}
+		selector := fmt.Sprintf("%s#%d", base, i+1)
+		for reserved[selector] || used[selector] {
+			selector += "#"
+		}
+		assigned[candidate] = selector
+		used[selector] = true
+	}
+	return assigned[root]
+}
+
+func (s *server) declaredRootForSelector(selector string) (string, bool) {
+	return s.declaredRootForSelectorFromRoots(selector, s.declaredRoots())
+}
+
+func (s *server) declaredRootForSelectorFromRoots(selector string, declaredRoots []string) (string, bool) {
+	for _, root := range declaredRoots {
+		if filepath.Clean(root) == filepath.Clean(s.root) {
+			continue
+		}
+		if s.declaredRootSelectorFromRoots(root, declaredRoots) == selector {
+			return root, true
+		}
+	}
+	return "", false
 }
 
 func workspaceSourceHash(root string) (string, error) {
@@ -1245,6 +1546,41 @@ func (s *server) safePath(name string) (string, error) {
 	return s.confinedPath(filepath.Join(s.root, filepath.Clean(name)))
 }
 
+// readPath permits explicitly declared secondary roots using @folder/path.
+// Mutating operations continue to use safePath and remain primary-root only.
+func (s *server) readPath(name string) (string, error) {
+	if strings.HasPrefix(name, "@") {
+		parts := strings.SplitN(filepath.FromSlash(strings.TrimPrefix(filepath.ToSlash(name), "@")), string(filepath.Separator), 2)
+		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+			return "", fmt.Errorf("declared-root path must use @folder/path")
+		}
+		root, found := s.declaredRootForSelector(parts[0])
+		if !found {
+			return "", fmt.Errorf("path does not name a declared workspace folder")
+		}
+		return confinedToRoot(root, filepath.Join(root, parts[1]))
+	}
+	return s.safePath(name)
+}
+
+func confinedToRoot(root, target string) (string, error) {
+	resolvedRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", fmt.Errorf("cannot resolve workspace root: %w", err)
+	}
+	resolved, err := filepath.EvalSymlinks(target)
+	if err != nil {
+		return "", fmt.Errorf("cannot resolve path in workspace: %w", err)
+	}
+	resolvedRoot, _ = filepath.Abs(resolvedRoot)
+	resolved, _ = filepath.Abs(resolved)
+	rel, err := filepath.Rel(resolvedRoot, resolved)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("path escapes workspace root")
+	}
+	return resolved, nil
+}
+
 // confinedPath resolves both the workspace root and target before comparing
 // them. Lexical checks alone permit a workspace symlink to point outside it.
 func (s *server) confinedPath(path string) (string, error) {
@@ -1275,13 +1611,20 @@ func (s *server) confinedPath(path string) (string, error) {
 // edits to an in-memory copy solely to produce a preview; callers must apply
 // the returned edit themselves after any required confirmation.
 func (s *server) validateEdits(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.workspaceMu.RLock()
+	defer s.workspaceMu.RUnlock()
 	var args workspaceEditArgs
 	if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
 		return nil, err
 	}
 	files := append([]workspaceFileEdits(nil), args.Edits...)
 	for path, edits := range args.Changes {
-		files = append(files, workspaceFileEdits{Path: path, Edits: edits, SourceHash: args.SourceHashes[path]})
+		version, hasVersion := args.SourceVersions[path]
+		var sourceVersion *int
+		if hasVersion {
+			sourceVersion = &version
+		}
+		files = append(files, workspaceFileEdits{Path: path, Edits: edits, SourceHash: args.SourceHashes[path], Version: sourceVersion})
 	}
 	result := map[string]any{"valid": true, "files": []any{}, "errors": []string{}}
 	fileResults := result["files"].([]any)
@@ -1293,6 +1636,10 @@ func (s *server) validateEdits(_ context.Context, req *mcp.CallToolRequest) (*mc
 	for _, file := range files {
 		entry := map[string]any{"path": file.Path, "valid": false}
 		fileResults = append(fileResults, entry)
+		if err := s.rejectSymlinkMutationPath(file.Path); err != nil {
+			errorsFound = append(errorsFound, fmt.Sprintf("%s: %v", file.Path, err))
+			continue
+		}
 		path, err := s.safePath(file.Path)
 		if err != nil {
 			errorsFound = append(errorsFound, fmt.Sprintf("%s: %v", file.Path, err))
@@ -1303,10 +1650,35 @@ func (s *server) validateEdits(_ context.Context, req *mcp.CallToolRequest) (*mc
 			continue
 		}
 		seen[path] = true
-		source, err := os.ReadFile(path)
-		if err != nil {
-			errorsFound = append(errorsFound, fmt.Sprintf("%s: %v", file.Path, err))
-			continue
+		key := filepath.ToSlash(filepath.Clean(path))
+		version, open := s.overlayState().versions[key]
+		var source []byte
+		if open {
+			if file.Version == nil || *file.Version != version {
+				errorsFound = append(errorsFound, fmt.Sprintf("%s: open buffer version mismatch", file.Path))
+				continue
+			}
+			doc := s.workspace.Documents[s.workspace.MCPDocumentURI(path)]
+			if doc == nil || doc.Tree == nil {
+				errorsFound = append(errorsFound, fmt.Sprintf("%s: open buffer is not indexed", file.Path))
+				continue
+			}
+			source = doc.Source()
+		} else {
+			info, statErr := os.Stat(path)
+			if statErr != nil {
+				errorsFound = append(errorsFound, fmt.Sprintf("%s: %v", file.Path, statErr))
+				continue
+			}
+			if !info.Mode().IsRegular() {
+				errorsFound = append(errorsFound, fmt.Sprintf("%s: edit target must be a regular file", file.Path))
+				continue
+			}
+			source, err = os.ReadFile(path)
+			if err != nil {
+				errorsFound = append(errorsFound, fmt.Sprintf("%s: %v", file.Path, err))
+				continue
+			}
 		}
 		hash := sourceHash(source)
 		entry["sourceHash"] = hash

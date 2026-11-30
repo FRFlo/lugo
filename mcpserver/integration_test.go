@@ -53,6 +53,16 @@ func TestMCPInMemoryTransportCoversRegisteredSurface(t *testing.T) {
 		"lugo_symbol_context": true, "lugo_workspace_status": true, "lugo_fivem_resources": true,
 		"lugo_fivem_events": true, "lugo_fivem_exports": true, "lugo_fivem_contracts": true, "lugo_validate_workspace_edit": true,
 		"lugo_preview_workspace_edit": true, "lugo_reindex": true,
+		"lugo_configure": true, "lugo_apply_workspace_edit": true,
+		"lugo_create_file": true, "lugo_rename_file": true, "lugo_delete_file": true,
+		"lugo_open_document": true, "lugo_close_document": true,
+		"lugo_call_hierarchy_incoming": true, "lugo_call_hierarchy_outgoing": true,
+		"lugo_completion_resolve": true, "lugo_code_lens_resolve": true,
+		"lugo_inlay_hint_resolve": true, "lugo_document_link_resolve": true,
+		"lugo_debug_export": true, "lugo_document_highlights": true,
+		"lugo_linked_editing": true, "lugo_semantic_tokens_range": true,
+		"lugo_resolve_code_action": true, "lugo_workspace_safe_fixes": true,
+		"lugo_ast_inspect": true, "lugo_ast_edit": true, "lugo_read_library_document": true, "lugo_vscode_apply_status": true,
 	}
 	gotTools := map[string]bool{}
 	for tool, err := range session.Tools(ctx, nil) {
@@ -72,9 +82,6 @@ func TestMCPInMemoryTransportCoversRegisteredSurface(t *testing.T) {
 
 	position := map[string]any{"path": "main.lua", "line": 1, "character": 7}
 	calls := map[string]map[string]any{}
-	for name := range wantTools {
-		calls[name] = map[string]any{}
-	}
 	for _, name := range []string{"lugo_hover", "lugo_completion", "lugo_signature_help", "lugo_definition", "lugo_type_definition", "lugo_implementation", "lugo_references", "lugo_prepare_rename", "lugo_prepare_call_hierarchy"} {
 		calls[name] = position
 	}

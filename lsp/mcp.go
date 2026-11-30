@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -21,6 +22,12 @@ import (
 // stdio transport while reusing the same parser, resolver, diagnostics and
 // FiveM resource graph.
 func NewMCPWorkspace(root string) (*Server, error) {
+	return NewMCPWorkspaceWithOptions(root, defaultInitializationOptions())
+}
+
+// NewMCPWorkspaceWithOptions creates an MCP workspace with its initial
+// configuration applied before the first workspace scan.
+func NewMCPWorkspaceWithOptions(root string, options InitializationOptions) (*Server, error) {
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		return nil, fmt.Errorf("resolve workspace root: %w", err)
@@ -34,6 +41,7 @@ func NewMCPWorkspace(root string) (*Server, error) {
 	}
 
 	s := NewServer("mcp")
+	s.mcpWorkspace = true
 	s.Reader = bufio.NewReader(strings.NewReader(""))
 	s.Writer = io.Discard
 	s.Log = plain.New(plain.WithTarget(io.Discard))
@@ -42,7 +50,8 @@ func NewMCPWorkspace(root string) (*Server, error) {
 	s.WorkspaceFolders = []string{s.RootURI}
 	s.lowerWorkspaceFolders = []string{s.lowerRootPath}
 
-	s.applyInitializationOptions(defaultInitializationOptions())
+	s.applyInitializationOptions(options)
+	s.mcpOptions = options
 	s.refreshWorkspace()
 
 	return s, nil
@@ -51,6 +60,139 @@ func NewMCPWorkspace(root string) (*Server, error) {
 // MCPDocumentURI converts a workspace path to the URI used by LSP methods.
 func (s *Server) MCPDocumentURI(path string) string {
 	return s.pathToURI(path)
+}
+
+// MCPSetWorkspaceFolders replaces the explicitly declared workspace folders
+// for an MCP workspace. The primary root always remains included. Callers
+// should pass only folders authorized by their host integration (for example,
+// folders in a VS Code workspace); this method never discovers sibling roots.
+func (s *Server) MCPSetWorkspaceFolders(folders []string) error {
+	if s == nil || !s.mcpWorkspace {
+		return fmt.Errorf("not an MCP workspace")
+	}
+	s.mcpMu.Lock()
+	defer s.mcpMu.Unlock()
+	primary, err := filepath.EvalSymlinks(s.uriToPath(s.RootURI))
+	if err != nil {
+		return fmt.Errorf("resolve primary workspace root: %w", err)
+	}
+	primary, err = filepath.Abs(primary)
+	if err != nil {
+		return err
+	}
+	canonical := []string{primary}
+	seen := map[string]struct{}{strings.ToLower(primary): {}}
+	for i, folder := range folders {
+		if strings.TrimSpace(folder) == "" {
+			return fmt.Errorf("workspace folder %d is empty", i)
+		}
+		path, err := filepath.Abs(folder)
+		if err != nil {
+			return fmt.Errorf("resolve workspace folder %d: %w", i, err)
+		}
+		path, err = filepath.EvalSymlinks(path)
+		if err != nil {
+			return fmt.Errorf("resolve workspace folder %d: %w", i, err)
+		}
+		info, err := os.Stat(path)
+		if err != nil || !info.IsDir() {
+			return fmt.Errorf("workspace folder %d is not a directory", i)
+		}
+		key := strings.ToLower(path)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		canonical = append(canonical, path)
+	}
+	current := make(map[string]string, len(s.WorkspaceFolders))
+	for _, uri := range s.WorkspaceFolders {
+		current[uri] = uri
+	}
+	wanted := make(map[string]struct{}, len(canonical))
+	added := make([]WorkspaceFolder, 0, len(canonical))
+	for _, path := range canonical {
+		uri := s.pathToURI(path)
+		wanted[uri] = struct{}{}
+		if _, exists := current[uri]; !exists {
+			added = append(added, WorkspaceFolder{URI: uri, Name: filepath.Base(path)})
+		}
+	}
+	removed := make([]WorkspaceFolder, 0, len(current))
+	for uri := range current {
+		if _, exists := wanted[uri]; !exists {
+			removed = append(removed, WorkspaceFolder{URI: uri})
+		}
+	}
+	if len(added) == 0 && len(removed) == 0 {
+		return nil
+	}
+	params, err := json.Marshal(DidChangeWorkspaceFoldersParams{Event: WorkspaceFoldersChangeEvent{Added: added, Removed: removed}})
+	if err != nil {
+		return err
+	}
+	s.handleMessageContext(withRecoverableMCPRequest(context.Background()), Request{RPC: "2.0", Method: "workspace/didChangeWorkspaceFolders", Params: params})
+	return nil
+}
+
+// MCPApplyConfiguration applies Lugo initialization options to an MCP
+// workspace and synchronously refreshes its index and diagnostics. The caller
+// must merge partial option updates with its active configuration first.
+func (s *Server) MCPApplyConfiguration(options InitializationOptions) {
+	if s == nil {
+		return
+	}
+	s.mcpMu.Lock()
+	defer s.mcpMu.Unlock()
+	s.applyInitializationOptions(options)
+	s.mcpOptions = options
+	s.refreshWorkspace()
+}
+
+// MCPConfiguration returns the effective options owned by this MCP workspace.
+// The returned value is a copy so callers can safely merge partial updates.
+func (s *Server) MCPConfiguration() InitializationOptions {
+	if s == nil {
+		return InitializationOptions{}
+	}
+	s.mcpMu.Lock()
+	defer s.mcpMu.Unlock()
+	options := s.mcpOptions
+	options.LibraryPaths = append([]string(nil), options.LibraryPaths...)
+	options.IgnoreGlobs = append([]string(nil), options.IgnoreGlobs...)
+	options.KnownGlobals = append([]string(nil), options.KnownGlobals...)
+	options.FrameworkAdapters = append([]FrameworkAdapterConfig(nil), options.FrameworkAdapters...)
+	options.BannedSymbols = maps.Clone(options.BannedSymbols)
+	options.SQLAdapters = append([]FiveMSQLAdapterMetadata(nil), options.SQLAdapters...)
+	return options
+}
+
+// MCPNotifyContext dispatches a notification through the serialized LSP
+// workspace handler without assigning a JSON-RPC ID or waiting for a reply.
+func (s *Server) MCPNotifyContext(ctx context.Context, method string, params json.RawMessage) (resultErr error) {
+	if s == nil {
+		return fmt.Errorf("nil LSP workspace")
+	}
+	if params == nil {
+		params = json.RawMessage(`{}`)
+	}
+	s.mcpMu.Lock()
+	defer s.mcpMu.Unlock()
+
+	oldWriter := s.Writer
+	s.Writer = io.Discard
+	defer func() { s.Writer = oldWriter }()
+	traceCtx, _ := StartSpan(ctx)
+	RecordTelemetry(traceCtx, "lugo.mcp.lsp_notification.start", map[string]any{"method": method})
+	defer func() {
+		status := "ok"
+		if resultErr != nil {
+			status = "error"
+		}
+		RecordTelemetry(traceCtx, "lugo.mcp.lsp_notification.finish", map[string]any{"method": method, "status": status})
+	}()
+	s.handleMessageContext(withRecoverableMCPRequest(traceCtx), Request{RPC: "2.0", Method: method, Params: params})
+	return nil
 }
 
 // MCPFiveMContracts returns the literal FiveM runtime surfaces discovered by

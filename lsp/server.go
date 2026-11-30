@@ -38,6 +38,7 @@ type Server struct {
 
 	// Config
 	LibraryPaths            []string
+	mcpOptions              InitializationOptions
 	FiveMServerConfig       string
 	lowerLibraryPaths       []string
 	IgnoreGlobs             []string
@@ -53,6 +54,7 @@ type Server struct {
 	canceledRequestsMu      sync.Mutex
 	shutdownReceived        bool
 	mcpMu                   sync.Mutex
+	mcpWorkspace            bool
 	trace                   TraceContext
 
 	// Transport & Logging
