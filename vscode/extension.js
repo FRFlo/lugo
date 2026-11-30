@@ -305,10 +305,10 @@ async function restartClient(context) {
 	}
 }
 
-function buildInitializationOptions() {
-	const filesConfig = vscode.workspace.getConfiguration("files"),
-		searchConfig = vscode.workspace.getConfiguration("search"),
-		lugoConfig = vscode.workspace.getConfiguration("lugo");
+function buildInitializationOptions(folderUri) {
+	const filesConfig = vscode.workspace.getConfiguration("files", folderUri),
+		searchConfig = vscode.workspace.getConfiguration("search", folderUri),
+		lugoConfig = vscode.workspace.getConfiguration("lugo", folderUri);
 
 	let ignoreGlobs = [...(lugoConfig.get("workspace.ignoreGlobs") || [])];
 
@@ -323,7 +323,9 @@ function buildInitializationOptions() {
 	ignoreGlobs = [...new Set(ignoreGlobs)];
 
 	return {
-		libraryPaths: configuredLibraryPaths(),
+		libraryPaths: folderUri
+			? resolveLibraryPathsToAbsolute(lugoConfig.get("workspace.libraryPaths") || [], (vscode.workspace.workspaceFolders || []).filter(folder => folder.uri.toString() === folderUri.toString()))
+			: configuredLibraryPaths(),
 		ignoreGlobs: ignoreGlobs,
 		knownGlobals: lugoConfig.get("environment.knownGlobals") || [],
 		frameworkAdapters: lugoConfig.get("fivem.frameworkAdapters") || [],
@@ -550,7 +552,7 @@ async function addToIgnoredGlobs(folderUri) {
 }
 
 async function activate(context) {
-	registerMcp(vscode, context);
+	registerMcp(vscode, context, folderUri => buildInitializationOptions(folderUri));
 	context.subscriptions.push(vscode.languages.registerHoverProvider(
 		LUA_DOCUMENT_SELECTOR,
 		createTableHoverProvider(vscode, () => client),

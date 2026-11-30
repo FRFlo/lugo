@@ -47,7 +47,7 @@ func TestMCPToolsOverInMemoryTransport(t *testing.T) {
 		}
 		toolNames[tool.Name] = true
 	}
-	for _, name := range []string{"lugo_hover", "lugo_diagnostics", "lugo_fivem_resources", "lugo_lsp_request_advanced"} {
+	for _, name := range []string{"lugo_hover", "lugo_diagnostics", "lugo_fivem_resources", "lugo_lsp_request_advanced", "lugo_ast_inspect", "lugo_ast_edit", "lugo_apply_workspace_edit", "lugo_create_file", "lugo_rename_file", "lugo_delete_file"} {
 		if !toolNames[name] {
 			t.Fatalf("missing dedicated tool %q", name)
 		}

@@ -253,6 +253,11 @@ func (s *Server) handleDidClose(req Request) {
 	if path != "" {
 		if _, err := os.Stat(path); os.IsNotExist(err) {
 			s.clearDocument(uri)
+		} else if doc := s.Documents[uri]; doc != nil {
+			// A closed overlay may differ from the file on disk even when its
+			// modification time is unchanged. Force the next workspace refresh to
+			// reload the disk contents instead of treating the overlay as cached.
+			doc.ModTime = time.Time{}
 		}
 	} else if strings.HasPrefix(uri, "untitled:") {
 		s.clearDocument(uri)
@@ -1069,6 +1074,18 @@ func (s *Server) indexWorkspace(rootPathOrURI string, pendingJobs *[]*IndexJob, 
 
 	path = strings.ReplaceAll(path, "/", string(filepath.Separator))
 
+	// The standalone MCP adapter confines workspace scans to the workspace
+	// tree. Explicit library roots keep the normal LSP symlink behavior.
+	confineSymlinks := s.mcpWorkspace
+	if confineSymlinks {
+		for _, libPath := range s.LibraryPaths {
+			if filepath.Clean(path) == filepath.Clean(libPath) {
+				confineSymlinks = false
+				break
+			}
+		}
+	}
+
 	stat := s.workspaceStat
 	if stat == nil {
 		stat = os.Stat
@@ -1130,6 +1147,9 @@ func (s *Server) indexWorkspace(rootPathOrURI string, pendingJobs *[]*IndexJob, 
 			)
 
 			isSym := e.Type()&fs.ModeSymlink != 0
+			if isSym && confineSymlinks {
+				continue
+			}
 			if isSym {
 				fileStat, statErr = stat(fullPath)
 				if statErr == nil {

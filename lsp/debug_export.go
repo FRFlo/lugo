@@ -214,6 +214,15 @@ func (s *Server) buildDebugExport(params DebugExportParams) (string, error) {
 	}
 
 	docs := s.sortedDebugExportDocuments()
+	if params.WorkspaceOnly {
+		workspaceDocs := docs[:0]
+		for _, doc := range docs {
+			if doc.IsWorkspace {
+				workspaceDocs = append(workspaceDocs, doc)
+			}
+		}
+		docs = workspaceDocs
+	}
 	metadata := debugExportMetadata{
 		ServerVersion:    s.Version,
 		RootURI:          s.RootURI,
