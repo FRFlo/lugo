@@ -37,25 +37,35 @@ type Server struct {
 	lowerWorkspaceFolders []string
 
 	// Config
-	LibraryPaths            []string
-	mcpOptions              InitializationOptions
-	FiveMServerConfig       string
-	lowerLibraryPaths       []string
-	IgnoreGlobs             []string
-	compiledIgnores         []IgnorePattern
-	BannedSymbols           map[string]string
-	MaxParseErrors          int
-	MaxFileSize             int64
-	positionEncoding        string
-	snippetSupport          bool
-	workspaceFolderSupport  bool
-	workDoneProgressSupport bool
-	canceledRequests        map[string]struct{}
-	canceledRequestsMu      sync.Mutex
-	shutdownReceived        bool
-	mcpMu                   sync.Mutex
-	mcpWorkspace            bool
-	trace                   TraceContext
+	LibraryPaths              []string
+	mcpOptions                InitializationOptions
+	FiveMServerConfig         string
+	lowerLibraryPaths         []string
+	IgnoreGlobs               []string
+	compiledIgnores           []IgnorePattern
+	BannedSymbols             map[string]string
+	MaxParseErrors            int
+	MaxFileSize               int64
+	positionEncoding          string
+	snippetSupport            bool
+	hoverMarkdownSupport      bool
+	completionMarkdownSupport bool
+	codeActionLiteralSupport  bool
+	codeActionDataSupport     bool
+	codeActionResolveEdit     bool
+	codeActionPreferred       bool
+	codeActionKindValueSet    []string
+	codeActionKindFilter      bool
+	workspaceFolderSupport    bool
+	workDoneProgressSupport   bool
+	canceledRequests          map[string]struct{}
+	canceledRequestsMu        sync.Mutex
+	shutdownReceived          bool
+	initializeReceived        bool
+	initializedReceived       bool
+	mcpMu                     sync.Mutex
+	mcpWorkspace              bool
+	trace                     TraceContext
 
 	// Transport & Logging
 	Reader *bufio.Reader
@@ -271,11 +281,17 @@ func NewServer(version string) *Server {
 		sharedDepBuf:     make([]byte, 0, 128),
 
 		// Configuration Defaults
-		MaxParseErrors:   DefaultMaxParserErrors,
-		MaxFileSize:      DefaultMaxFileSize,
-		positionEncoding: "utf-16",
-		snippetSupport:   true,
-		canceledRequests: make(map[string]struct{}),
+		MaxParseErrors:            DefaultMaxParserErrors,
+		MaxFileSize:               DefaultMaxFileSize,
+		positionEncoding:          "utf-16",
+		snippetSupport:            true,
+		hoverMarkdownSupport:      true,
+		completionMarkdownSupport: true,
+		codeActionLiteralSupport:  true,
+		codeActionDataSupport:     true,
+		codeActionResolveEdit:     true,
+		codeActionPreferred:       true,
+		canceledRequests:          make(map[string]struct{}),
 	}
 }
 
@@ -649,6 +665,34 @@ func (s *Server) handleMessageContext(parent context.Context, req Request) {
 	}()
 
 	s.Log.Debugf("Received method: %s\n", req.Method)
+	if isRecoverableMCPRequest(parent) {
+		// Embedded MCP calls use the dispatch helpers directly and have no LSP
+		// initialize/initialized handshake.
+	} else if req.Method == "initialize" {
+		if req.ID == nil {
+			return
+		}
+		if s.initializeReceived {
+			s.writeLifecycleError(ctx, req, -32600, "initialize may only be sent once")
+			return
+		}
+		if !validInitializeParams(req.Params) {
+			s.writeLifecycleError(ctx, req, -32602, "invalid initialize params")
+			return
+		}
+	} else if req.Method == "exit" {
+		// exit is permitted even when initialization never completed.
+	} else if !s.initializeReceived {
+		if req.ID != nil {
+			s.writeLifecycleError(ctx, req, -32002, "server not initialized")
+		}
+		return
+	} else if req.Method == "initialized" {
+		if s.initializedReceived {
+			return
+		}
+	}
+
 	if s.shutdownReceived && req.Method != "exit" {
 		if req.ID != nil {
 			_ = writeProtocolResponse(ctx, s.Writer, "shutdown", Response{
@@ -667,8 +711,14 @@ func (s *Server) handleMessageContext(parent context.Context, req Request) {
 	// Lifecycle
 	case "initialize":
 		s.handleInitialize(req)
+		if !isRecoverableMCPRequest(parent) {
+			s.initializeReceived = true
+		}
 	case "initialized":
 		s.handleInitialized(req)
+		if !isRecoverableMCPRequest(parent) {
+			s.initializedReceived = true
+		}
 	case "shutdown":
 		s.handleShutdown(req)
 	case "exit":
@@ -820,6 +870,43 @@ func requestIDBytes(id any) []byte {
 	return encoded
 }
 
+func validInitializeParams(raw json.RawMessage) bool {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil || fields == nil {
+		return false
+	}
+	for _, key := range []string{"processId", "rootUri", "capabilities"} {
+		if len(fields[key]) == 0 {
+			return false
+		}
+	}
+	if string(fields["capabilities"]) == "null" {
+		return false
+	}
+	if string(fields["processId"]) != "null" {
+		var processID int64
+		if json.Unmarshal(fields["processId"], &processID) != nil {
+			return false
+		}
+	}
+	var params InitializeParams
+	return json.Unmarshal(raw, &params) == nil
+}
+
+func (s *Server) writeLifecycleError(ctx context.Context, req Request, code int, message string) {
+	if req.ID == nil {
+		return
+	}
+	_ = writeProtocolResponse(ctx, s.Writer, "lifecycle", Response{
+		RPC: "2.0",
+		ID:  req.ID,
+		Error: ResponseError{
+			Code:    code,
+			Message: message,
+		},
+	})
+}
+
 func (s *Server) handleInitialize(req Request) {
 	var params InitializeParams
 
@@ -881,10 +968,7 @@ func (s *Server) handleInitialize(req Request) {
 			PositionEncoding:                s.positionEncoding,
 			OffsetEncoding:                  []string{s.positionEncoding},
 			WorkDoneProgress:                true,
-			CodeActionProvider: map[string]any{
-				"codeActionKinds": []string{"quickfix", "refactor.rewrite", "source.fixAll"},
-				"resolveProvider": true,
-			},
+			CodeActionProvider:              s.codeActionProviderCapability(),
 			CodeLensProvider: &CodeLensOptions{
 				ResolveProvider: true,
 			},
@@ -943,6 +1027,13 @@ func (s *Server) handleInitialize(req Request) {
 func (s *Server) applyClientCapabilities(caps *ClientCapabilities) {
 	s.positionEncoding = "utf-16"
 	s.snippetSupport = true
+	s.completionMarkdownSupport = true
+	s.codeActionLiteralSupport = false
+	s.codeActionDataSupport = false
+	s.codeActionResolveEdit = false
+	s.codeActionPreferred = false
+	s.codeActionKindValueSet = nil
+	s.codeActionKindFilter = false
 	s.workspaceFolderSupport = false
 	s.workDoneProgressSupport = false
 
@@ -961,8 +1052,46 @@ func (s *Server) applyClientCapabilities(caps *ClientCapabilities) {
 	}
 
 	s.snippetSupport = false
+	s.hoverMarkdownSupport = false
+	s.completionMarkdownSupport = true
 	if caps.TextDocument != nil && caps.TextDocument.Completion != nil && caps.TextDocument.Completion.CompletionItem != nil {
-		s.snippetSupport = caps.TextDocument.Completion.CompletionItem.SnippetSupport
+		itemCaps := caps.TextDocument.Completion.CompletionItem
+		s.snippetSupport = itemCaps.SnippetSupport
+		if len(itemCaps.DocumentationFormat) > 0 {
+			s.completionMarkdownSupport = false
+			for _, format := range itemCaps.DocumentationFormat {
+				if format == "markdown" {
+					s.completionMarkdownSupport = true
+					break
+				}
+			}
+		}
+	}
+	if caps.TextDocument != nil && caps.TextDocument.Hover != nil {
+		for _, format := range caps.TextDocument.Hover.ContentFormat {
+			if format == "markdown" {
+				s.hoverMarkdownSupport = true
+				break
+			}
+		}
+	}
+	if caps.TextDocument != nil && caps.TextDocument.CodeAction != nil {
+		codeActionCaps := caps.TextDocument.CodeAction
+		s.codeActionLiteralSupport = codeActionCaps.CodeActionLiteralSupport != nil
+		s.codeActionDataSupport = codeActionCaps.DataSupport
+		s.codeActionPreferred = codeActionCaps.IsPreferredSupport
+		if codeActionCaps.CodeActionLiteralSupport != nil {
+			s.codeActionKindValueSet = slices.Clone(codeActionCaps.CodeActionLiteralSupport.CodeActionKind.ValueSet)
+			s.codeActionKindFilter = true
+		}
+		if codeActionCaps.ResolveSupport != nil {
+			for _, property := range codeActionCaps.ResolveSupport.Properties {
+				if property == "edit" {
+					s.codeActionResolveEdit = true
+					break
+				}
+			}
+		}
 	}
 
 	if caps.Workspace != nil {
@@ -973,6 +1102,16 @@ func (s *Server) applyClientCapabilities(caps *ClientCapabilities) {
 	}
 
 	s.applyPositionEncoding()
+}
+
+func (s *Server) codeActionProviderCapability() any {
+	if !s.codeActionLiteralSupport {
+		return nil
+	}
+	return map[string]any{
+		"codeActionKinds": []string{"quickfix", "refactor.rewrite", "source.fixAll"},
+		"resolveProvider": s.codeActionDataSupport && s.codeActionResolveEdit,
+	}
 }
 
 func (s *Server) applyPositionEncoding() {

@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/coalaura/plain"
 )
 
 func TestLSPProcessLifecycleHelper(t *testing.T) {
@@ -32,15 +34,37 @@ func TestLSPProcessLifecycle(t *testing.T) {
 	}{
 		{
 			name: "nominal",
-			input: framed(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`) +
+			input: framed(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}`) +
 				framed(`{"jsonrpc":"2.0","method":"initialized","params":{}}`) +
 				framed(`{"jsonrpc":"2.0","id":2,"method":"shutdown"}`) +
 				framed(`{"jsonrpc":"2.0","method":"exit"}`),
 			wantExit: 0,
 		},
 		{
+			name: "enforces initialization order and uniqueness",
+			input: framed(`{"jsonrpc":"2.0","id":9,"method":"textDocument/hover","params":{}}`) +
+				framed(`{"jsonrpc":"2.0","method":"initialized","params":{}}`) +
+				framed(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}`) +
+				framed(`{"jsonrpc":"2.0","method":"initialized","params":{}}`) +
+				framed(`{"jsonrpc":"2.0","method":"initialized","params":{}}`) +
+				framed(`{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}`) +
+				framed(`{"jsonrpc":"2.0","id":3,"method":"shutdown"}`) +
+				framed(`{"jsonrpc":"2.0","method":"exit"}`),
+			wantExit: 0, wantErrors: map[string]int{"9": -32002, "2": -32600},
+		},
+		{
+			name: "rejects missing and malformed initialize params",
+			input: framed(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`) +
+				framed(`{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"processId":"bad","rootUri":null,"capabilities":{}}}`) +
+				framed(`{"jsonrpc":"2.0","id":3,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":null}}`) +
+				framed(`{"jsonrpc":"2.0","method":"exit"}`),
+			wantExit: 1, wantErrors: map[string]int{"1": -32602, "2": -32602, "3": -32602},
+		},
+		{
 			name: "request after shutdown",
-			input: framed(`{"jsonrpc":"2.0","id":2,"method":"shutdown"}`) +
+			input: framed(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}`) +
+				framed(`{"jsonrpc":"2.0","method":"initialized","params":{}}`) +
+				framed(`{"jsonrpc":"2.0","id":2,"method":"shutdown"}`) +
 				framed(`{"jsonrpc":"2.0","id":3,"method":"workspace/symbol","params":{"query":"x"}}`) +
 				framed(`{"jsonrpc":"2.0","method":"exit"}`),
 			wantExit:   0,
@@ -107,6 +131,24 @@ func TestLSPProcessLifecycle(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestInitializedNotificationRunsOnce(t *testing.T) {
+	server := NewServer("test")
+	server.Log = plain.New(plain.WithTarget(io.Discard))
+	var output bytes.Buffer
+	server.Writer = &output
+
+	server.handleMessage(Request{RPC: "2.0", Method: "initialize", ID: json.RawMessage(`1`), Params: json.RawMessage(`{"processId":null,"rootUri":null,"capabilities":{}}`)})
+	server.handleMessage(Request{RPC: "2.0", Method: "initialized"})
+	first := output.Len()
+	server.handleMessage(Request{RPC: "2.0", Method: "initialized"})
+	if got := output.Len(); got != first {
+		t.Fatalf("duplicate initialized emitted %d bytes; want no additional output", got-first)
+	}
+	if got := bytes.Count(output.Bytes(), []byte(`"method":"window/showMessage"`)); got != 1 {
+		t.Fatalf("ready notifications = %d, want 1", got)
 	}
 }
 

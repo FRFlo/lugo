@@ -19,7 +19,7 @@ func initializeCapabilitiesForTest(t *testing.T) ServerCapabilities {
 	s.handleInitialize(Request{
 		RPC:    "2.0",
 		ID:     float64(1),
-		Params: json.RawMessage(`{"capabilities":{}}`),
+		Params: json.RawMessage(`{"capabilities":{"textDocument":{"codeAction":{"codeActionLiteralSupport":{"codeActionKind":{"valueSet":["quickfix","refactor.rewrite","source.fixAll"]}},"dataSupport":true,"resolveSupport":{"properties":["edit"]},"isPreferredSupport":true}}}}`),
 	})
 
 	message, err := ReadMessage(bufioReader(&output))

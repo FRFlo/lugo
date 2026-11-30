@@ -92,7 +92,7 @@ func TestClosedDocumentWireOpenCloseCycle(t *testing.T) {
 	path := filepath.Join(h.root, "wire.lua")
 	h.writeWorkspaceFile("wire.lua", "local unused = 1\n")
 	uri := h.server.pathToURI(path)
-	input := framed(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`)
+	input := framed(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}`)
 	input += framed(`{"jsonrpc":"2.0","method":"initialized","params":{}}`)
 	for version := 1; version <= 5; version++ {
 		open, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": map[string]any{

@@ -157,6 +157,31 @@ type GeneralClientCapabilities struct {
 type TextDocumentClientCapabilities struct {
 	Completion      *CompletionClientCapabilities      `json:"completion,omitempty"`
 	Synchronization *SynchronizationClientCapabilities `json:"synchronization,omitempty"`
+	Hover           *HoverClientCapabilities           `json:"hover,omitempty"`
+	CodeAction      *CodeActionClientCapabilities      `json:"codeAction,omitempty"`
+}
+
+type HoverClientCapabilities struct {
+	ContentFormat []string `json:"contentFormat,omitempty"`
+}
+
+type CodeActionClientCapabilities struct {
+	CodeActionLiteralSupport *CodeActionLiteralSupport `json:"codeActionLiteralSupport,omitempty"`
+	DataSupport              bool                      `json:"dataSupport,omitempty"`
+	ResolveSupport           *CodeActionResolveSupport `json:"resolveSupport,omitempty"`
+	IsPreferredSupport       bool                      `json:"isPreferredSupport,omitempty"`
+}
+
+type CodeActionLiteralSupport struct {
+	CodeActionKind CodeActionKindSupport `json:"codeActionKind"`
+}
+
+type CodeActionKindSupport struct {
+	ValueSet []string `json:"valueSet"`
+}
+
+type CodeActionResolveSupport struct {
+	Properties []string `json:"properties"`
 }
 
 type SynchronizationClientCapabilities struct {
@@ -172,7 +197,8 @@ type CompletionClientCapabilities struct {
 
 // CompletionItemClientCapabilities represents completion item specific client capabilities.
 type CompletionItemClientCapabilities struct {
-	SnippetSupport bool `json:"snippetSupport,omitempty"`
+	SnippetSupport      bool     `json:"snippetSupport,omitempty"`
+	DocumentationFormat []string `json:"documentationFormat,omitempty"`
 }
 
 // WorkspaceClientCapabilities represents workspace specific client capabilities.
@@ -368,7 +394,7 @@ type ServerCapabilities struct {
 	SemanticTokensProvider *SemanticTokensOptions `json:"semanticTokensProvider,omitempty"`
 	ExecuteCommandProvider *ExecuteCommandOptions `json:"executeCommandProvider,omitempty"`
 	RenameProvider         any                    `json:"renameProvider"`
-	CodeActionProvider     any                    `json:"codeActionProvider"`
+	CodeActionProvider     any                    `json:"codeActionProvider,omitempty"`
 	// TextDocumentSync defines how text documents are synced with the server.
 	TextDocumentSync                int                          `json:"textDocumentSync"`
 	DefinitionProvider              bool                         `json:"definitionProvider"`

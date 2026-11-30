@@ -21,6 +21,22 @@ type SemanticToken struct {
 	Modifiers uint32
 }
 
+func markupContent(markdown string, markdownSupport bool) MarkupContent {
+	if markdownSupport {
+		return MarkupContent{Kind: "markdown", Value: markdown}
+	}
+	plain := strings.NewReplacer("```lua\n", "", "```\n", "", "```", "", "**", "", "__", "", "`", "").Replace(markdown)
+	return MarkupContent{Kind: "plaintext", Value: plain}
+}
+
+func (s *Server) hoverContent(markdown string) MarkupContent {
+	return markupContent(markdown, s.hoverMarkdownSupport)
+}
+
+func (s *Server) completionContent(markdown string) MarkupContent {
+	return markupContent(markdown, s.completionMarkdownSupport)
+}
+
 func ctxDisplayNameForSignature(doc *Document, nodeID ast.NodeID) string {
 	if doc == nil || nodeID == ast.InvalidNode || int(nodeID) >= len(doc.Tree.Nodes) {
 		return ""
@@ -189,7 +205,7 @@ func (s *Server) handleHover(req Request) {
 				if builtin, ok := lookupFiveMBuiltinEvent(trigger.Name); ok {
 					hoverText += "\n\n" + builtinEventDocumentation(builtin)
 				}
-				WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: Hover{Contents: MarkupContent{Kind: "markdown", Value: hoverText}}})
+				WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: Hover{Contents: s.hoverContent(hoverText)}})
 				return
 			}
 		}
@@ -234,7 +250,7 @@ func (s *Server) handleHover(req Request) {
 												RPC: "2.0",
 												ID:  req.ID,
 												Result: Hover{
-													Contents: MarkupContent{Kind: "markdown", Value: hoverText},
+													Contents: s.hoverContent(hoverText),
 												},
 											})
 											return
@@ -690,7 +706,7 @@ func (s *Server) handleHover(req Request) {
 		RPC: "2.0",
 		ID:  req.ID,
 		Result: Hover{
-			Contents:  MarkupContent{Kind: "markdown", Value: hoverText},
+			Contents:  s.hoverContent(hoverText),
 			Range:     r,
 			LugoTable: tableInfo,
 		},
@@ -781,7 +797,7 @@ func (s *Server) handleCompletion(req Request) {
 				}
 				index, _ := addCompletion(name, FieldCompletion, detail, false, sortText, name, PlainTextTextFormat)
 				if builtin, ok := lookupFiveMBuiltinEvent(name); ok {
-					items[index].Documentation = &MarkupContent{Kind: "markdown", Value: builtinEventDocumentation(builtin)}
+					items[index].Documentation = new(s.completionContent(builtinEventDocumentation(builtin)))
 				}
 			}
 
@@ -1739,7 +1755,7 @@ func (s *Server) handleCompletion(req Request) {
 
 					itemIndex, _ := addCompletion(label, kind, detail, isDep, sortGroup, insertText, insertFormat)
 					if isNative {
-						items[itemIndex].Documentation = &MarkupContent{Kind: "markdown", Value: fiveMNativeDocumentation(nativeMeta)}
+						items[itemIndex].Documentation = new(s.completionContent(fiveMNativeDocumentation(nativeMeta)))
 					}
 
 					return true
