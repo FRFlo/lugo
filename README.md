@@ -26,6 +26,16 @@ lugo --mcp /path/to/project
 
 The extension also registers MCP servers for local workspace folders in VS Code and supported versions of Cursor. Enable the Lugo tools in your editor's MCP or agent settings. See the [MCP guide](docs/mcp.md) for tools, resources and edit safeguards.
 
+## Install with an AI agent
+
+Paste this into Codex, Claude Code, Cursor, Antigravity or another coding agent:
+
+```text
+Read https://raw.githubusercontent.com/FRFlo/lugo/master/docs/agent-setup.md and install Lugo MCP and LSP for this workspace following that guide.
+```
+
+The guide asks the agent to detect the client, preserve existing configuration and verify each available integration.
+
 ## Installation
 
 - **VS Code:** install [Lugo from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=FRFlo.lugo-vscode-fivem-enhanced). The extension runs the bundled binary for your platform.
