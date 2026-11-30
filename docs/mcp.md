@@ -32,4 +32,3 @@ Lua documents with an `untitled:` URI are also supported as in-memory documents.
 MCP workspace freshness hashes the contents and workspace-relative paths of every `.lua` and `.cfg` file under the declared workspace roots (extensions are case-insensitive). This lets changes to FiveM server configuration, including files loaded with `exec`, make `lugo_workspace_status` report a stale index. Other file types are outside this freshness hash. Symlink entries are skipped, and directory traversal does not follow symlinks, so linked files and directories are not read or included.
 
 `lugo_reindex` accepts optional workspace-relative `paths` for compatibility and validation, but reindexing is currently a global workspace refresh: the supplied paths do not limit the refresh. The response may report those paths, while the underlying LSP workspace refresh and freshness revision cover the whole workspace.
-

@@ -34,4 +34,3 @@ The lexer and parser benchmarks must continue to report `0 allocs/op`.
 The mandatory subprocess E2E suite (`go test ./tests/e2e -v`) exercises LSP and
 MCP against a static multi-resource FiveM workspace without an FXServer.
 See [tests/README.md](tests/README.md) for the fixture and test layers.
-

@@ -16,4 +16,3 @@ This fork is dedicated to FiveM support. Lugo activates FiveM metadata for files
 * **NUI contracts:** Literal `RegisterNUICallback` and `SendNUIMessage` names are matched against local JavaScript handlers. Missing and unused handlers are reported with precise asset ranges.
 * **Trust-boundary checks:** Event parameters are treated as untrusted until validated before reaching sensitive operations such as exports, SQL, HTTP, command execution or event forwarding.
 * **Performance and SQL checks:** Low-confidence diagnostics flag tight `Wait(0)` loops, synchronous SQL, excessive network handlers, placeholder mismatches and optional annotated-table/column mismatches. Built-in adapter metadata covers `oxmysql` and `mysql-async`, and custom adapters can be configured.
-
