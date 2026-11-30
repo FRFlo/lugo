@@ -6,8 +6,10 @@ The VS Code extension registers Lugo as an MCP server in VS Code and Cursor for 
 `lugo --mcp` also exposes the indexed workspace over MCP (stdio) independently, using one process per workspace:
 
 ```bash
-lugo --mcp /path/to/project
+lugo --mcp
 ```
+
+With no workspace argument, Lugo indexes the MCP server process's current working directory. This is set by the client and may differ from the open project. Configure the client's server working directory when supported, or pass `lugo --mcp /path/to/project` explicitly. Check the `root` returned by `lugo_workspace` after connecting. The explicit path takes precedence over the process working directory.
 
 The server exposes LSP/navigation and FiveM tools, plus AST inspection/edit planning, in-memory document overlays, configuration, and guarded workspace mutations. Common tools include `lugo_hover`, `lugo_completion`, `lugo_definition`, `lugo_references`, `lugo_diagnostics`, `lugo_workspace`, `lugo_workspace_status`, `lugo_fivem_contracts`, `lugo_reindex`, `lugo_ast_inspect`, `lugo_ast_edit`, `lugo_validate_workspace_edit`, `lugo_preview_workspace_edit`, `lugo_apply_workspace_edit`, and the file tools `lugo_create_file`, `lugo_rename_file`, and `lugo_delete_file`. See [MCP AST and edit tools](mcp-ast-tools.md) for exact schemas and workflows.
 
