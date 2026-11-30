@@ -135,15 +135,21 @@ func (s *Server) handleDidChange(req Request) {
 		return
 	}
 	s.documentVersions[uri] = params.TextDocument.Version
+	// Content changes are applied in order. With the full-sync capability each
+	// event carries a complete document, so the final event is the current text.
+	var text string
+	if len(params.ContentChanges) > 0 {
+		text = params.ContentChanges[len(params.ContentChanges)-1].Text
+	}
 	if s.isIgnoredURI(uri) {
 		if len(params.ContentChanges) > 0 {
 			if s.ignoredOpenSources == nil {
 				s.ignoredOpenSources = make(map[string][]byte)
 			}
-			if s.contentExceedsMaxFileSize(params.ContentChanges[0].Text) {
+			if s.contentExceedsMaxFileSize(text) {
 				s.ignoredOpenSources[uri] = nil
 			} else {
-				s.ignoredOpenSources[uri] = []byte(params.ContentChanges[0].Text)
+				s.ignoredOpenSources[uri] = []byte(text)
 			}
 		}
 		if _, ok := s.Documents[uri]; ok {
@@ -154,11 +160,11 @@ func (s *Server) handleDidChange(req Request) {
 
 	if len(params.ContentChanges) > 0 {
 		if isNUIAssetURI(uri) {
-			s.updateNUIAssetDocument(uri, []byte(params.ContentChanges[0].Text))
+			s.updateNUIAssetDocument(uri, []byte(text))
 			s.publishWorkspaceDiagnostics()
 			return
 		}
-		if s.contentExceedsMaxFileSize(params.ContentChanges[0].Text) {
+		if s.contentExceedsMaxFileSize(text) {
 			if s.oversizedOpenFiles == nil {
 				s.oversizedOpenFiles = make(map[string]bool)
 			}
@@ -168,12 +174,12 @@ func (s *Server) handleDidChange(req Request) {
 		}
 		wasOversized := s.oversizedOpenFiles[uri]
 		delete(s.oversizedOpenFiles, uri)
-		if doc := s.Documents[uri]; !wasOversized && doc != nil && doc.Tree != nil && doc.Tree.Source != nil && string(doc.Tree.Source) == params.ContentChanges[0].Text {
+		if doc := s.Documents[uri]; !wasOversized && doc != nil && doc.Tree != nil && doc.Tree.Source != nil && string(doc.Tree.Source) == text {
 			return
 		}
 
 		_, hadDocument := s.Documents[uri]
-		needsRepublish := s.updateDocument(uri, []byte(params.ContentChanges[0].Text))
+		needsRepublish := s.updateDocument(uri, []byte(text))
 		if !hadDocument && documentHasPublicFacts(s.Documents[uri]) {
 			needsRepublish = true
 		}

@@ -76,6 +76,40 @@ func TestTree_PositionEncodings(t *testing.T) {
 	}
 }
 
+func TestTree_CRLFPositionsRespectPositionEncoding(t *testing.T) {
+	// The CRLF terminator is not part of the line's character count.
+	input := []byte("a🙂b\r\nz")
+	for _, tt := range []struct {
+		encoding string
+		endCol   uint32
+	}{
+		{encoding: "utf-8", endCol: 6},
+		{encoding: "utf-16", endCol: 4},
+		{encoding: "utf-32", endCol: 3},
+	} {
+		t.Run(tt.encoding, func(t *testing.T) {
+			tree := ast.NewTree(input)
+			tree.SetPositionEncoding(tt.encoding)
+
+			for _, offset := range []uint32{6, 7} { // Before CR and before LF.
+				line, col := tree.Position(offset)
+				if line != 0 || col != tt.endCol {
+					t.Errorf("Position(%d) = %d:%d, want 0:%d", offset, line, col, tt.endCol)
+				}
+			}
+			if got := tree.Offset(0, tt.endCol); got != 6 {
+				t.Errorf("Offset(0, %d) = %d, want byte offset 6 before CR", tt.endCol, got)
+			}
+			if got := tree.Offset(0, tt.endCol+10); got != 6 {
+				t.Errorf("Offset past line end = %d, want byte offset 6 before CR", got)
+			}
+			if line, col := tree.Position(8); line != 1 || col != 0 {
+				t.Errorf("Position(start of next line) = %d:%d, want 1:0", line, col)
+			}
+		})
+	}
+}
+
 func TestTree_NodeAt(t *testing.T) {
 	input := []byte("local a = 1\nprint(a)")
 	tree := ast.NewTree(input)

@@ -14,7 +14,7 @@ func TestLSPProcessDocumentChangesReplaceSymbols(t *testing.T) {
 	p := startProcess(t, binaryEnv(t, "LUGO_BIN"))
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	p.send(t, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{"rootUri": fileURI(root), "capabilities": map[string]any{}}})
+	p.send(t, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{"processId": nil, "rootUri": fileURI(root), "capabilities": map[string]any{}}})
 	if response := p.response(t, ctx, 1); response["error"] != nil {
 		t.Fatalf("initialize: %v", response)
 	}

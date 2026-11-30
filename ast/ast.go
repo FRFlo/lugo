@@ -169,6 +169,14 @@ func (t *Tree) Position(offset uint32) (line, col uint32) {
 		safeOffset := min(offset, uint32(len(t.Source)))
 
 		startOffset := min(lines[lineIdx], safeOffset)
+		lineEnd := uint32(len(t.Source))
+		if int(lineIdx)+1 < len(lines) {
+			lineEnd = lines[lineIdx+1] - 1 // Exclude the LF line terminator.
+			if lineEnd > lines[lineIdx] && t.Source[lineEnd-1] == '\r' {
+				lineEnd-- // CR is part of the CRLF terminator too.
+			}
+		}
+		safeOffset = min(safeOffset, lineEnd)
 
 		colBytes := t.Source[startOffset:safeOffset]
 
@@ -221,6 +229,14 @@ func (t *Tree) Offset(line, col uint32) uint32 {
 	if uint(line) < uint(len(lines)) {
 		lineStart := lines[line]
 		rem := t.Source[lineStart:]
+		lineEnd := uint32(len(t.Source))
+		if int(line)+1 < len(lines) {
+			lineEnd = lines[line+1] - 1 // Exclude the LF line terminator.
+			if lineEnd > lineStart && t.Source[lineEnd-1] == '\r' {
+				lineEnd-- // CR is part of the CRLF terminator too.
+			}
+		}
+		rem = rem[:lineEnd-lineStart]
 
 		var (
 			currentCol uint32
@@ -228,10 +244,6 @@ func (t *Tree) Offset(line, col uint32) uint32 {
 		)
 
 		for i < len(rem) && currentCol < col {
-			if rem[i] == '\n' {
-				break
-			}
-
 			if rem[i] < utf8.RuneSelf {
 				currentCol++
 				i++

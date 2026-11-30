@@ -16,7 +16,7 @@ func TestLSPProcessFiveMWorkspace(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	p.send(t, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{
-		"rootUri": fileURI(root), "capabilities": map[string]any{}, "initializationOptions": map[string]any{"telemetryEnabled": false},
+		"processId": nil, "rootUri": fileURI(root), "capabilities": map[string]any{}, "initializationOptions": map[string]any{"telemetryEnabled": false},
 	}})
 	init := p.response(t, ctx, 1)
 	if init["error"] != nil {

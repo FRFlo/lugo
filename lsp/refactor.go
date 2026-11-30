@@ -31,6 +31,10 @@ func (s *Server) handleCodeAction(req Request) {
 	if err != nil {
 		return
 	}
+	if !s.codeActionLiteralSupport {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: []Command{}})
+		return
+	}
 
 	var (
 		actions        []CodeAction
@@ -789,6 +793,33 @@ func (s *Server) handleCodeAction(req Request) {
 		actions = actions[:n]
 	}
 
+	if s.codeActionKindFilter {
+		actions = slices.DeleteFunc(actions, func(action CodeAction) bool {
+			return !s.supportsCodeActionKind(action.Kind)
+		})
+	}
+
+	if !s.codeActionPreferred {
+		for i := range actions {
+			actions[i].IsPreferred = false
+		}
+	}
+	if !s.codeActionDataSupport || !s.codeActionResolveEdit {
+		resolved := actions[:0]
+		for _, action := range actions {
+			if action.Data == nil {
+				resolved = append(resolved, action)
+				continue
+			}
+			action = s.resolveCodeAction(action)
+			if action.Edit != nil {
+				action.Data = nil
+				resolved = append(resolved, action)
+			}
+		}
+		actions = resolved
+	}
+
 	if actions == nil {
 		actions = []CodeAction{}
 	}
@@ -800,6 +831,15 @@ func (s *Server) handleCodeAction(req Request) {
 	})
 }
 
+func (s *Server) supportsCodeActionKind(kind string) bool {
+	for _, supported := range s.codeActionKindValueSet {
+		if kind == supported || strings.HasPrefix(kind, supported+".") {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Server) handleCodeActionResolve(req Request) {
 	var action CodeAction
 
@@ -808,10 +848,19 @@ func (s *Server) handleCodeActionResolve(req Request) {
 		return
 	}
 
+	action = s.resolveCodeAction(action)
+
+	WriteMessage(s.Writer, Response{
+		RPC:    "2.0",
+		ID:     req.ID,
+		Result: action,
+	})
+}
+
+func (s *Server) resolveCodeAction(action CodeAction) CodeAction {
 	data, ok := action.Data.(map[string]any)
 	if !ok {
-		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: action})
-		return
+		return action
 	}
 
 	actionType, _ := data["type"].(string)
@@ -821,8 +870,7 @@ func (s *Server) handleCodeActionResolve(req Request) {
 
 	doc, ok := s.Documents[uri]
 	if !ok || nodeID == ast.InvalidNode || int(nodeID) >= len(doc.Tree.Nodes) {
-		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: action})
-		return
+		return action
 	}
 
 	var edit *WorkspaceEdit
@@ -858,11 +906,7 @@ func (s *Server) handleCodeActionResolve(req Request) {
 		action.Edit = edit
 	}
 
-	WriteMessage(s.Writer, Response{
-		RPC:    "2.0",
-		ID:     req.ID,
-		Result: action,
-	})
+	return action
 }
 
 func (s *Server) resolveInvertCondition(doc *Document, nodeID ast.NodeID, uri string) *WorkspaceEdit {
