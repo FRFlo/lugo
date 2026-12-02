@@ -976,7 +976,7 @@ func (s *Server) handleInitialize(req Request) {
 				TriggerCharacters: []string{"(", ","},
 			},
 			CompletionProvider: &CompletionOptions{
-				TriggerCharacters: []string{".", ":"},
+				TriggerCharacters: []string{".", ":", "\"", "'", "`"},
 				ResolveProvider:   true,
 			},
 			SemanticTokensProvider: &SemanticTokensOptions{

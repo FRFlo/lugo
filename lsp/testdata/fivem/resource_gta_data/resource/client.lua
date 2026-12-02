@@ -1,0 +1,31 @@
+ShakeGameplayCam("--[[@gta_cam]]HAND_SHAKE", 1.0)
+ShakeCam(0, "--[[@gta_shake]]HAND_SHAKE", 1.0)
+AnimpostfxPlay("", 0, false)
+TaskStartScenarioInPlace(0, "CUSTOM_SCENARIO", 0, true)
+do
+  local ShakeGameplayCam = function(name, intensity) end
+  ShakeGameplayCam("--[[@gta_local]]", 1.0)
+end
+StartAlarm("AG--[[@gta_alarm]]ENCY_HEIST_FIB_TOWER_ALARMS", false)
+SetVehRadioStation(0, "RA--[[@gta_radio]]DIO_01_CLASS_ROCK")
+SetTimecycleModifier("po--[[@gta_timecycle]]lluted")
+RequestIpl("pr--[[@gta_ipl]]ologue01")
+ApplyPedDamagePack(0, "Bi--[[@gta_damage]]gHitByVehicle", 1.0, 1.0)
+RequestWaypointRecording("ac--[[@gta_waypoint]]commarching01")
+RequestCutscene("ab--[[@gta_cutscene]]igail_mcs_1_concat", 0)
+StartAudioScene("AG--[[@gta_audio_scene]]ENCY_H_1_DRIVE_TO_FACTORY")
+RequestScriptAudioBank("SC--[[@gta_bank_double]]RIPT", false)
+RequestScriptAudioBank('SC--[[@gta_bank_single]]RIPT', false)
+RequestScriptAudioBank([=[SC--[[@gta_bank_long]]RIPT]=], false)
+StartAudioScene("--[[@gta_capped]]AGENCY_H_1_DRIVE_TO_FACTORY")
+TaskVehicleFollowWaypointRecording(0, 0, "ac--[[@gta_waypoint_task]]commarching01", 0, 0, 0, 0, 0, false, 0)
+RequestAnimSet("move_action@generic@2h_melee_weapon@idles@high_energy@--[[@gta_animset]]")
+SetPedMovementClipset(0, "move_action@generic@2h_melee_weapon@idles@high_energy@--[[@gta_clipset]]", 1.0)
+SetExclusiveScenarioGroup("Agency_--[[@gta_scenario_group]]")
+
+local ordinary = "--[[@gta_ordinary]]"
+IsRadioStationVisible('RADIO_01_CLASS_--[[@alias_radio_visible]]')
+SetRadioStationDisabled('RADIO_01_CLASS_--[[@alias_radio_disabled]]', true)
+RequestCutsceneEx('abigail_mcs_1_--[[@alias_cutscene]]', 0, 0)
+StopScreenEffect('DeathFailOut--[[@alias_stop_effect]]')
+StartScreenEffect('DeathFailOut--[[@alias_start_effect]]', 0, false)

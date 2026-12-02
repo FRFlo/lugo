@@ -1,0 +1,20 @@
+--[[@hover_native]]CreateVehicle(--[[@hover_name]]`adder`, 0, 0, 0, 0, true, false)
+CreateVehicle(--[[@hover_unsigned]]3078201489, 0, 0, 0, 0, true, false)
+CreateVehicle(--[[@hover_signed]]-1216765807, 0, 0, 0, 0, true, false)
+CreateVehicle(--[[@hover_hex]]0xB779A091, 0, 0, 0, 0, true, false)
+CreateVehicle(joaat(--[[@hover_joaat]]'adder'), 0, 0, 0, 0, true, false)
+GiveWeaponToPed(0, GetHashKey(--[[@hover_weapon]]'WEAPON_PISTOL'), 0, false, false)
+CreateObject(--[[@hover_object]]`prop_barrel_02a`, 0, 0, 0, true, true, false)
+CreatePed(4, --[[@hover_wrong_category]]`adder`, 0, 0, 0, 0, true, false)
+CreateVehicle(--[[@hover_custom]]`CUSTOM_VEHICLE`, 0, 0, 0, 0, true, false)
+CreateVehicle(--[[@hover_variable]]someModel, 0, 0, 0, 0, true, false)
+CreateVehicle(--[[@hover_overflow]]4294967296, 0, 0, 0, 0, true, false)
+CreateVehicle(--[[@hover_fraction]]1.5, 0, 0, 0, 0, true, false)
+do
+ local CreateVehicle = function(...) end
+ CreateVehicle(--[[@hover_local]]`adder`, 0, 0, 0, 0, true, false)
+end
+CreateObject(((--[[@hover_parenthesized]]`prop_barrel_02a`)), 0, 0, 0, true, true, false)
+GiveWeaponToPed(0, GetHashKey(((--[[@hover_paren_joaat]]'WEAPON_PISTOL'))), 0, false, false)
+RequestModel(--[[@hover_rounded_fraction]]3078201489.00000000001)
+RequestModel(--[[@hover_negative_outside]]-2147483649)

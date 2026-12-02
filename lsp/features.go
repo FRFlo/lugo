@@ -191,6 +191,46 @@ func (s *Server) handleHover(req Request) {
 	}
 
 	offset := doc.Tree.Offset(params.Position.Line, params.Position.Character)
+	if hover := s.gtaIPLandRadioHover(doc, offset); hover != nil {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: hover})
+		return
+	}
+	if hover := s.gtaModelHover(doc, offset); hover != nil {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: hover})
+		return
+	}
+	if hover := s.gtaVehicleModTypeHover(doc, offset); hover != nil {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: hover})
+		return
+	}
+	if hover := s.gtaInteriorHover(doc, offset); hover != nil {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: hover})
+		return
+	}
+	if hover := s.gtaHairColorHover(doc, offset); hover != nil {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: hover})
+		return
+	}
+	if hover := s.gtaEventTypeHover(doc, offset); hover != nil {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: hover})
+		return
+	}
+	if hover := s.gtaVehicleColorHover(doc, offset); hover != nil {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: hover})
+		return
+	}
+	if hover := s.gtaExplosionHover(doc, offset); hover != nil {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: hover})
+		return
+	}
+	if text, r, ok := s.gtaZoneHover(doc, offset); ok {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: Hover{Contents: s.hoverContent(text), Range: r}})
+		return
+	}
+	if hover := s.gtaDrivingStyleHover(doc, offset); hover != nil {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: hover})
+		return
+	}
 	if id := doc.Tree.NodeAt(offset); id != ast.InvalidNode && int(id) < len(doc.Tree.Nodes) {
 		node := doc.Tree.Nodes[id]
 		callID := node.Parent
@@ -765,6 +805,88 @@ func (s *Server) handleCompletion(req Request) {
 		return len(items) - 1, true
 	}
 
+	if mods, ok := s.gtaVehicleModTypeCompletion(doc, offset); ok {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: mods})
+		return
+	}
+
+	if colors, ok := s.gtaHairColorCompletion(doc, offset); ok {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: colors})
+		return
+	}
+
+	if events, ok := s.gtaEventTypeCompletion(doc, offset); ok {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: events})
+		return
+	}
+
+	if colors, ok := s.gtaVehicleColorCompletion(doc, offset); ok {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: colors})
+		return
+	}
+
+	if explosions, ok := s.gtaExplosionCompletion(doc, offset); ok {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: explosions})
+		return
+	}
+
+	if decorations, ok := s.gtaDecorationCompletion(doc, offset); ok {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: decorations})
+		return
+	}
+
+	if pickups, ok := s.gtaPickupCompletion(doc, offset); ok {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: pickups})
+		return
+	}
+
+	if models, ok := s.gtaModelCompletion(doc, offset); ok {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: models})
+		return
+	}
+
+	if effects, ok := s.gtaParticleEffectCompletion(doc, offset); ok {
+		gtaCompletionEdits(doc, offset, effects.Items)
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: effects})
+		return
+	}
+
+	if particles, ok := s.gtaParticleCompletion(doc, offset); ok {
+		gtaCompletionEdits(doc, offset, particles.Items)
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: particles})
+		return
+	}
+
+	if interiors, ok := s.gtaInteriorCompletion(doc, offset); ok {
+		gtaCompletionEdits(doc, offset, interiors.Items)
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: interiors})
+		return
+	}
+
+	if speeches, ok := s.gtaSpeechCompletion(doc, offset); ok {
+		gtaCompletionEdits(doc, offset, speeches.Items)
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: speeches})
+		return
+	}
+
+	if sounds, ok := s.gtaAudioCompletion(doc, offset); ok {
+		gtaCompletionEdits(doc, offset, sounds.Items)
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: sounds})
+		return
+	}
+
+	if animations, ok := s.gtaAnimationCompletion(doc, offset); ok {
+		gtaCompletionEdits(doc, offset, animations.Items)
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: animations})
+		return
+	}
+
+	if gtaItems, incomplete := s.gtaNativeCompletions(doc, offset); gtaItems != nil {
+		gtaCompletionEdits(doc, offset, gtaItems)
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: CompletionList{Items: gtaItems, IsIncomplete: incomplete}})
+		return
+	}
+
 	if doc.IsFiveMManifest {
 		for _, item := range s.manifestPathCompletions(doc, offset) {
 			items = append(items, item)
@@ -1007,6 +1129,12 @@ func (s *Server) handleCompletion(req Request) {
 				}
 			}
 		}
+	}
+
+	if params.Context != nil && params.Context.TriggerKind == 2 &&
+		(params.Context.TriggerCharacter == "\"" || params.Context.TriggerCharacter == "'" || params.Context.TriggerCharacter == "`") {
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: CompletionList{Items: []CompletionItem{}}})
+		return
 	}
 
 	var (

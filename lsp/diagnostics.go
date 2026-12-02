@@ -704,6 +704,7 @@ func (s *Server) publishDiagnostics(uri string) {
 	s.diagBuf = append(s.diagBuf, s.buildFiveMCommandDiagnostics(doc)...)
 	s.diagBuf = append(s.diagBuf, s.buildFiveMConvarDiagnostics(doc)...)
 	s.diagBuf = append(s.diagBuf, s.buildFiveMOALVectorDiagnostics(doc)...)
+	s.diagBuf = append(s.diagBuf, s.buildFiveMGTAAnimationNumericDiagnostics(doc)...)
 
 	// FiveM-specific event diagnostics (optional)
 	// Run the unknown-event diagnostic check if enabled, before emitting diagnostics

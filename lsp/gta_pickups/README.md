@@ -1,0 +1,5 @@
+# GTA V pickup types
+
+`pickups.txt` is a JSON snapshot of [`pickupTypes.json`](https://github.com/DurtyFree/gta-v-data-dumps/blob/master/pickupTypes.json) from [DurtyFree/gta-v-data-dumps](https://github.com/DurtyFree/gta-v-data-dumps) at commit `b65684e00f689fdec405c5f1055322c802d3c895`. It contains separate pickup-type hashes and model names. Run `python3 lsp/gta_pickups/update.py` to reproduce it. The upstream repository does not specify a license; confirm permission before redistributing this snapshot. Custom pickups remain valid.
+
+The native argument positions were checked against CitizenFX documentation for [CREATE_PICKUP](https://github.com/citizenfx/natives/blob/master/OBJECT/CreatePickup.md), [CREATE_AMBIENT_PICKUP](https://github.com/citizenfx/natives/blob/master/OBJECT/CreateAmbientPickup.md), and [TOGGLE_USE_PICKUPS_FOR_PLAYER](https://github.com/citizenfx/natives/blob/master/OBJECT/ToggleUsePickupsForPlayer.md). `IsPickupTypeValid` is not present in the generated FiveM native catalog and is not assumed to be available.

@@ -584,6 +584,10 @@ type InlayHintOptions struct {
 type CompletionParams struct {
 	TextDocument TextDocumentIdentifier `json:"textDocument"`
 	Position     Position               `json:"position"`
+	Context      *struct {
+		TriggerKind      int    `json:"triggerKind"`
+		TriggerCharacter string `json:"triggerCharacter,omitempty"`
+	} `json:"context,omitempty"`
 }
 
 // CompletionItemKind represents the kind of a completion item.
@@ -633,6 +637,7 @@ type CompletionItem struct {
 	Tags             []CompletionItemTag `json:"tags,omitempty"`
 	Kind             CompletionItemKind  `json:"kind"`
 	InsertText       string              `json:"insertText,omitempty"`
+	TextEdit         *TextEdit           `json:"textEdit,omitempty"`
 	InsertTextFormat InsertTextFormat    `json:"insertTextFormat,omitempty"`
 	Data             any                 `json:"data,omitempty"`
 }

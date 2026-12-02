@@ -1,0 +1,1 @@
+function GetPedDecorationZoneFromHashes(...) end
