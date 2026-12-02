@@ -1,0 +1,1022 @@
+[
+  {
+    "id": 0,
+    "name": "EVENT_ACQUAINTANCE_PED_DISLIKE"
+  },
+  {
+    "id": 1,
+    "name": "EVENT_ACQUAINTANCE_PED_HATE"
+  },
+  {
+    "id": 2,
+    "name": "EVENT_ACQUAINTANCE_PED_LIKE"
+  },
+  {
+    "id": 3,
+    "name": "EVENT_ACQUAINTANCE_PED_RESPECT"
+  },
+  {
+    "id": 4,
+    "name": "EVENT_ACQUAINTANCE_PED_WANTED"
+  },
+  {
+    "id": 5,
+    "name": "EVENT_ACQUAINTANCE_PED_DEAD"
+  },
+  {
+    "id": 6,
+    "name": "EVENT_AGITATED"
+  },
+  {
+    "id": 7,
+    "name": "EVENT_AGITATED_ACTION"
+  },
+  {
+    "id": 8,
+    "name": "EVENT_ENCROACHING_PED"
+  },
+  {
+    "id": 9,
+    "name": "EVENT_CALL_FOR_COVER"
+  },
+  {
+    "id": 10,
+    "name": "EVENT_CAR_UNDRIVEABLE"
+  },
+  {
+    "id": 11,
+    "name": "EVENT_CLIMB_LADDER_ON_ROUTE"
+  },
+  {
+    "id": 12,
+    "name": "EVENT_CLIMB_NAVMESH_ON_ROUTE"
+  },
+  {
+    "id": 13,
+    "name": "EVENT_COMBAT_TAUNT"
+  },
+  {
+    "id": 14,
+    "name": "EVENT_COMMUNICATE_EVENT"
+  },
+  {
+    "id": 15,
+    "name": "EVENT_COP_CAR_BEING_STOLEN"
+  },
+  {
+    "id": 16,
+    "name": "EVENT_CRIME_REPORTED"
+  },
+  {
+    "id": 17,
+    "name": "EVENT_DAMAGE"
+  },
+  {
+    "id": 18,
+    "name": "EVENT_DEAD_PED_FOUND"
+  },
+  {
+    "id": 19,
+    "name": "EVENT_DEATH"
+  },
+  {
+    "id": 20,
+    "name": "EVENT_DRAGGED_OUT_CAR"
+  },
+  {
+    "id": 21,
+    "name": "EVENT_DUMMY_CONVERSION"
+  },
+  {
+    "id": 22,
+    "name": "EVENT_EXPLOSION"
+  },
+  {
+    "id": 23,
+    "name": "EVENT_EXPLOSION_HEARD"
+  },
+  {
+    "id": 24,
+    "name": "EVENT_FIRE_NEARBY"
+  },
+  {
+    "id": 25,
+    "name": "EVENT_FLUSH_TASKS"
+  },
+  {
+    "id": 26,
+    "name": "EVENT_FOOT_STEP_HEARD"
+  },
+  {
+    "id": 27,
+    "name": "EVENT_GET_OUT_OF_WATER"
+  },
+  {
+    "id": 28,
+    "name": "EVENT_GIVE_PED_TASK"
+  },
+  {
+    "id": 29,
+    "name": "EVENT_GUN_AIMED_AT"
+  },
+  {
+    "id": 30,
+    "name": "EVENT_HELP_AMBIENT_FRIEND"
+  },
+  {
+    "id": 31,
+    "name": "EVENT_INJURED_CRY_FOR_HELP"
+  },
+  {
+    "id": 32,
+    "name": "EVENT_CRIME_CRY_FOR_HELP"
+  },
+  {
+    "id": 33,
+    "name": "EVENT_IN_AIR"
+  },
+  {
+    "id": 34,
+    "name": "EVENT_IN_WATER"
+  },
+  {
+    "id": 35,
+    "name": "EVENT_INCAPACITATED"
+  },
+  {
+    "id": 36,
+    "name": "EVENT_LEADER_ENTERED_CAR_AS_DRIVER"
+  },
+  {
+    "id": 37,
+    "name": "EVENT_LEADER_ENTERED_COVER"
+  },
+  {
+    "id": 38,
+    "name": "EVENT_LEADER_EXITED_CAR_AS_DRIVER"
+  },
+  {
+    "id": 39,
+    "name": "EVENT_LEADER_HOLSTERED_WEAPON"
+  },
+  {
+    "id": 40,
+    "name": "EVENT_LEADER_LEFT_COVER"
+  },
+  {
+    "id": 41,
+    "name": "EVENT_LEADER_UNHOLSTERED_WEAPON"
+  },
+  {
+    "id": 42,
+    "name": "EVENT_MELEE_ACTION"
+  },
+  {
+    "id": 43,
+    "name": "EVENT_MUST_LEAVE_BOAT"
+  },
+  {
+    "id": 44,
+    "name": "EVENT_NEW_TASK"
+  },
+  {
+    "id": 45,
+    "name": "EVENT_NONE"
+  },
+  {
+    "id": 46,
+    "name": "EVENT_OBJECT_COLLISION"
+  },
+  {
+    "id": 47,
+    "name": "EVENT_ON_FIRE"
+  },
+  {
+    "id": 48,
+    "name": "EVENT_OPEN_DOOR"
+  },
+  {
+    "id": 49,
+    "name": "EVENT_SHOVE_PED"
+  },
+  {
+    "id": 50,
+    "name": "EVENT_PED_COLLISION_WITH_PED"
+  },
+  {
+    "id": 51,
+    "name": "EVENT_PED_COLLISION_WITH_PLAYER"
+  },
+  {
+    "id": 52,
+    "name": "EVENT_PED_ENTERED_MY_VEHICLE"
+  },
+  {
+    "id": 53,
+    "name": "EVENT_PED_JACKING_MY_VEHICLE"
+  },
+  {
+    "id": 54,
+    "name": "EVENT_PED_ON_CAR_ROOF"
+  },
+  {
+    "id": 55,
+    "name": "EVENT_PED_TO_CHASE"
+  },
+  {
+    "id": 56,
+    "name": "EVENT_PED_TO_FLEE"
+  },
+  {
+    "id": 57,
+    "name": "EVENT_PLAYER_COLLISION_WITH_PED"
+  },
+  {
+    "id": 58,
+    "name": "EVENT_PLAYER_LOCK_ON_TARGET"
+  },
+  {
+    "id": 59,
+    "name": "EVENT_POTENTIAL_BE_WALKED_INTO"
+  },
+  {
+    "id": 60,
+    "name": "EVENT_POTENTIAL_BLAST"
+  },
+  {
+    "id": 61,
+    "name": "EVENT_POTENTIAL_GET_RUN_OVER"
+  },
+  {
+    "id": 62,
+    "name": "EVENT_POTENTIAL_WALK_INTO_FIRE"
+  },
+  {
+    "id": 63,
+    "name": "EVENT_POTENTIAL_WALK_INTO_OBJECT"
+  },
+  {
+    "id": 64,
+    "name": "EVENT_POTENTIAL_WALK_INTO_VEHICLE"
+  },
+  {
+    "id": 65,
+    "name": "EVENT_PROVIDING_COVER"
+  },
+  {
+    "id": 66,
+    "name": "EVENT_RADIO_TARGET_POSITION"
+  },
+  {
+    "id": 67,
+    "name": "EVENT_RAN_OVER_PED"
+  },
+  {
+    "id": 68,
+    "name": "EVENT_REACTION_COMBAT_VICTORY"
+  },
+  {
+    "id": 69,
+    "name": "EVENT_REACTION_ENEMY_PED"
+  },
+  {
+    "id": 70,
+    "name": "EVENT_REACTION_INVESTIGATE_DEAD_PED"
+  },
+  {
+    "id": 71,
+    "name": "EVENT_REACTION_INVESTIGATE_THREAT"
+  },
+  {
+    "id": 72,
+    "name": "EVENT_REQUEST_HELP_WITH_CONFRONTATION"
+  },
+  {
+    "id": 73,
+    "name": "EVENT_RESPONDED_TO_THREAT"
+  },
+  {
+    "id": 74,
+    "name": "EVENT_REVIVED"
+  },
+  {
+    "id": 75,
+    "name": "EVENT_SCRIPT_COMMAND"
+  },
+  {
+    "id": 76,
+    "name": "EVENT_SHOCKING_BROKEN_GLASS"
+  },
+  {
+    "id": 77,
+    "name": "EVENT_SHOCKING_CAR_ALARM"
+  },
+  {
+    "id": 78,
+    "name": "EVENT_SHOCKING_CAR_CHASE"
+  },
+  {
+    "id": 79,
+    "name": "EVENT_SHOCKING_CAR_CRASH"
+  },
+  {
+    "id": 80,
+    "name": "EVENT_SHOCKING_BICYCLE_CRASH"
+  },
+  {
+    "id": 81,
+    "name": "EVENT_SHOCKING_CAR_PILE_UP"
+  },
+  {
+    "id": 82,
+    "name": "EVENT_SHOCKING_CAR_ON_CAR"
+  },
+  {
+    "id": 83,
+    "name": "EVENT_SHOCKING_DANGEROUS_ANIMAL"
+  },
+  {
+    "id": 84,
+    "name": "EVENT_SHOCKING_DEAD_BODY"
+  },
+  {
+    "id": 85,
+    "name": "EVENT_SHOCKING_DRIVING_ON_PAVEMENT"
+  },
+  {
+    "id": 86,
+    "name": "EVENT_SHOCKING_BICYCLE_ON_PAVEMENT"
+  },
+  {
+    "id": 87,
+    "name": "EVENT_SHOCKING_ENGINE_REVVED"
+  },
+  {
+    "id": 88,
+    "name": "EVENT_SHOCKING_EXPLOSION"
+  },
+  {
+    "id": 89,
+    "name": "EVENT_SHOCKING_FIRE"
+  },
+  {
+    "id": 90,
+    "name": "EVENT_SHOCKING_GUN_FIGHT"
+  },
+  {
+    "id": 91,
+    "name": "EVENT_SHOCKING_GUNSHOT_FIRED"
+  },
+  {
+    "id": 92,
+    "name": "EVENT_SHOCKING_HELICOPTER_OVERHEAD"
+  },
+  {
+    "id": 93,
+    "name": "EVENT_SHOCKING_PARACHUTER_OVERHEAD"
+  },
+  {
+    "id": 94,
+    "name": "EVENT_SHOCKING_PED_KNOCKED_INTO_BY_PLAYER"
+  },
+  {
+    "id": 95,
+    "name": "EVENT_SHOCKING_HORN_SOUNDED"
+  },
+  {
+    "id": 96,
+    "name": "EVENT_SHOCKING_IN_DANGEROUS_VEHICLE"
+  },
+  {
+    "id": 97,
+    "name": "EVENT_SHOCKING_INJURED_PED"
+  },
+  {
+    "id": 98,
+    "name": "EVENT_SHOCKING_MAD_DRIVER"
+  },
+  {
+    "id": 99,
+    "name": "EVENT_SHOCKING_MAD_DRIVER_EXTREME"
+  },
+  {
+    "id": 100,
+    "name": "EVENT_SHOCKING_MAD_DRIVER_BICYCLE"
+  },
+  {
+    "id": 101,
+    "name": "EVENT_SHOCKING_MUGGING"
+  },
+  {
+    "id": 102,
+    "name": "EVENT_SHOCKING_NON_VIOLENT_WEAPON_AIMED_AT"
+  },
+  {
+    "id": 103,
+    "name": "EVENT_SHOCKING_PED_RUN_OVER"
+  },
+  {
+    "id": 104,
+    "name": "EVENT_SHOCKING_PED_SHOT"
+  },
+  {
+    "id": 105,
+    "name": "EVENT_SHOCKING_PLANE_FLY_BY"
+  },
+  {
+    "id": 106,
+    "name": "EVENT_SHOCKING_POTENTIAL_BLAST"
+  },
+  {
+    "id": 107,
+    "name": "EVENT_SHOCKING_PROPERTY_DAMAGE"
+  },
+  {
+    "id": 108,
+    "name": "EVENT_SHOCKING_RUNNING_PED"
+  },
+  {
+    "id": 109,
+    "name": "EVENT_SHOCKING_RUNNING_STAMPEDE"
+  },
+  {
+    "id": 110,
+    "name": "EVENT_SHOCKING_SEEN_CAR_STOLEN"
+  },
+  {
+    "id": 111,
+    "name": "EVENT_SHOCKING_SEEN_CONFRONTATION"
+  },
+  {
+    "id": 112,
+    "name": "EVENT_SHOCKING_SEEN_GANG_FIGHT"
+  },
+  {
+    "id": 113,
+    "name": "EVENT_SHOCKING_SEEN_INSULT"
+  },
+  {
+    "id": 114,
+    "name": "EVENT_SHOCKING_SEEN_MELEE_ACTION"
+  },
+  {
+    "id": 115,
+    "name": "EVENT_SHOCKING_SEEN_NICE_CAR"
+  },
+  {
+    "id": 116,
+    "name": "EVENT_SHOCKING_SEEN_PED_KILLED"
+  },
+  {
+    "id": 117,
+    "name": "EVENT_SHOCKING_SEEN_VEHICLE_TOWED"
+  },
+  {
+    "id": 118,
+    "name": "EVENT_SHOCKING_SEEN_WEAPON_THREAT"
+  },
+  {
+    "id": 119,
+    "name": "EVENT_SHOCKING_SEEN_WEIRD_PED"
+  },
+  {
+    "id": 120,
+    "name": "EVENT_SHOCKING_SEEN_WEIRD_PED_APPROACHING"
+  },
+  {
+    "id": 121,
+    "name": "EVENT_SHOCKING_SIREN"
+  },
+  {
+    "id": 122,
+    "name": "EVENT_SHOCKING_STUDIO_BOMB"
+  },
+  {
+    "id": 123,
+    "name": "EVENT_SHOCKING_VISIBLE_WEAPON"
+  },
+  {
+    "id": 124,
+    "name": "EVENT_SHOT_FIRED"
+  },
+  {
+    "id": 125,
+    "name": "EVENT_SHOT_FIRED_BULLET_IMPACT"
+  },
+  {
+    "id": 126,
+    "name": "EVENT_SHOT_FIRED_WHIZZED_BY"
+  },
+  {
+    "id": 127,
+    "name": "EVENT_FRIENDLY_AIMED_AT"
+  },
+  {
+    "id": 128,
+    "name": "EVENT_FRIENDLY_FIRE_NEAR_MISS"
+  },
+  {
+    "id": 129,
+    "name": "EVENT_SHOUT_BLOCKING_LOS"
+  },
+  {
+    "id": 130,
+    "name": "EVENT_SHOUT_TARGET_POSITION"
+  },
+  {
+    "id": 131,
+    "name": "EVENT_STATIC_COUNT_REACHED_MAX"
+  },
+  {
+    "id": 132,
+    "name": "EVENT_STUCK_IN_AIR"
+  },
+  {
+    "id": 133,
+    "name": "EVENT_SUSPICIOUS_ACTIVITY"
+  },
+  {
+    "id": 134,
+    "name": "EVENT_SWITCH_2_NM_TASK"
+  },
+  {
+    "id": 135,
+    "name": "EVENT_UNIDENTIFIED_PED"
+  },
+  {
+    "id": 136,
+    "name": "EVENT_VEHICLE_COLLISION"
+  },
+  {
+    "id": 137,
+    "name": "EVENT_VEHICLE_DAMAGE_WEAPON"
+  },
+  {
+    "id": 138,
+    "name": "EVENT_VEHICLE_ON_FIRE"
+  },
+  {
+    "id": 139,
+    "name": "EVENT_WHISTLING_HEARD"
+  },
+  {
+    "id": 140,
+    "name": "EVENT_DISTURBANCE"
+  },
+  {
+    "id": 141,
+    "name": "EVENT_ENTITY_DAMAGED"
+  },
+  {
+    "id": 142,
+    "name": "EVENT_ENTITY_DESTROYED"
+  },
+  {
+    "id": 143,
+    "name": "EVENT_WRITHE"
+  },
+  {
+    "id": 144,
+    "name": "EVENT_HURT_TRANSITION"
+  },
+  {
+    "id": 145,
+    "name": "EVENT_PLAYER_UNABLE_TO_ENTER_VEHICLE"
+  },
+  {
+    "id": 146,
+    "name": "EVENT_SCENARIO_FORCE_ACTION"
+  },
+  {
+    "id": 147,
+    "name": "EVENT_STAT_VALUE_CHANGED"
+  },
+  {
+    "id": 148,
+    "name": "EVENT_PLAYER_DEATH"
+  },
+  {
+    "id": 149,
+    "name": "EVENT_PED_SEEN_DEAD_PED"
+  },
+  {
+    "id": 150,
+    "name": "EVENT_0xC92B98C8"
+  },
+  {
+    "id": 151,
+    "name": "EVENT_NETWORK_PLAYER_JOIN_SESSION"
+  },
+  {
+    "id": 152,
+    "name": "EVENT_NETWORK_PLAYER_LEFT_SESSION"
+  },
+  {
+    "id": 153,
+    "name": "EVENT_NETWORK_PLAYER_JOIN_SCRIPT"
+  },
+  {
+    "id": 154,
+    "name": "EVENT_NETWORK_PLAYER_LEFT_SCRIPT"
+  },
+  {
+    "id": 155,
+    "name": "EVENT_NETWORK_STORE_PLAYER_LEFT"
+  },
+  {
+    "id": 156,
+    "name": "EVENT_NETWORK_SESSION_START"
+  },
+  {
+    "id": 157,
+    "name": "EVENT_NETWORK_SESSION_END"
+  },
+  {
+    "id": 158,
+    "name": "EVENT_NETWORK_START_MATCH"
+  },
+  {
+    "id": 159,
+    "name": "EVENT_NETWORK_END_MATCH"
+  },
+  {
+    "id": 160,
+    "name": "EVENT_NETWORK_REMOVED_FROM_SESSION_DUE_TO_STALL"
+  },
+  {
+    "id": 161,
+    "name": "EVENT_NETWORK_REMOVED_FROM_SESSION_DUE_TO_COMPLAINTS"
+  },
+  {
+    "id": 162,
+    "name": "EVENT_NETWORK_CONNECTION_TIMEOUT"
+  },
+  {
+    "id": 163,
+    "name": "EVENT_NETWORK_PED_DROPPED_WEAPON"
+  },
+  {
+    "id": 164,
+    "name": "EVENT_NETWORK_PLAYER_SPAWN"
+  },
+  {
+    "id": 165,
+    "name": "EVENT_NETWORK_PLAYER_COLLECTED_PICKUP"
+  },
+  {
+    "id": 166,
+    "name": "EVENT_NETWORK_PLAYER_COLLECTED_AMBIENT_PICKUP"
+  },
+  {
+    "id": 167,
+    "name": "EVENT_NETWORK_PLAYER_COLLECTED_PORTABLE_PICKUP"
+  },
+  {
+    "id": 168,
+    "name": "EVENT_NETWORK_PLAYER_DROPPED_PORTABLE_PICKUP"
+  },
+  {
+    "id": 169,
+    "name": "EVENT_0x53C98CF2"
+  },
+  {
+    "id": 170,
+    "name": "EVENT_NETWORK_INVITE_ACCEPTED"
+  },
+  {
+    "id": 171,
+    "name": "EVENT_NETWORK_INVITE_CONFIRMED"
+  },
+  {
+    "id": 172,
+    "name": "EVENT_NETWORK_INVITE_REJECTED"
+  },
+  {
+    "id": 173,
+    "name": "EVENT_NETWORK_SUMMON"
+  },
+  {
+    "id": 174,
+    "name": "EVENT_NETWORK_SCRIPT_EVENT"
+  },
+  {
+    "id": 175,
+    "name": "EVENT_NETWORK_PLAYER_SIGNED_OFFLINE"
+  },
+  {
+    "id": 176,
+    "name": "EVENT_NETWORK_SIGN_IN_STATE_CHANGED"
+  },
+  {
+    "id": 177,
+    "name": "EVENT_NETWORK_NETWORK_ROS_CHANGED"
+  },
+  {
+    "id": 178,
+    "name": "EVENT_NETWORK_SIGN_IN_CHANGE_ACTIONED"
+  },
+  {
+    "id": 179,
+    "name": "EVENT_NETWORK_NETWORK_BAIL"
+  },
+  {
+    "id": 180,
+    "name": "EVENT_NETWORK_HOST_MIGRATION"
+  },
+  {
+    "id": 181,
+    "name": "EVENT_NETWORK_FIND_SESSION"
+  },
+  {
+    "id": 182,
+    "name": "EVENT_NETWORK_HOST_SESSION"
+  },
+  {
+    "id": 183,
+    "name": "EVENT_NETWORK_JOIN_SESSION"
+  },
+  {
+    "id": 184,
+    "name": "EVENT_NETWORK_JOIN_SESSION_RESPONSE"
+  },
+  {
+    "id": 185,
+    "name": "EVENT_NETWORK_CHEAT_TRIGGERED"
+  },
+  {
+    "id": 186,
+    "name": "EVENT_NETWORK_DAMAGE_ENTITY"
+  },
+  {
+    "id": 187,
+    "name": "EVENT_NETWORK_PLAYER_ARREST"
+  },
+  {
+    "id": 188,
+    "name": "EVENT_NETWORK_TIMED_EXPLOSION"
+  },
+  {
+    "id": 189,
+    "name": "EVENT_NETWORK_PRIMARY_CLAN_CHANGED"
+  },
+  {
+    "id": 190,
+    "name": "EVENT_NETWORK_CLAN_JOINED"
+  },
+  {
+    "id": 191,
+    "name": "EVENT_NETWORK_CLAN_LEFT"
+  },
+  {
+    "id": 192,
+    "name": "EVENT_NETWORK_CLAN_INVITE_RECEIVED"
+  },
+  {
+    "id": 193,
+    "name": "EVENT_VOICE_SESSION_STARTED"
+  },
+  {
+    "id": 194,
+    "name": "EVENT_VOICE_SESSION_ENDED"
+  },
+  {
+    "id": 195,
+    "name": "EVENT_VOICE_CONNECTION_REQUESTED"
+  },
+  {
+    "id": 196,
+    "name": "EVENT_VOICE_CONNECTION_RESPONSE"
+  },
+  {
+    "id": 197,
+    "name": "EVENT_VOICE_CONNECTION_TERMINATED"
+  },
+  {
+    "id": 198,
+    "name": "EVENT_TEXT_MESSAGE_RECEIVED"
+  },
+  {
+    "id": 199,
+    "name": "EVENT_CLOUD_FILE_RESPONSE"
+  },
+  {
+    "id": 200,
+    "name": "EVENT_NETWORK_PICKUP_RESPAWNED"
+  },
+  {
+    "id": 201,
+    "name": "EVENT_NETWORK_PRESENCE_STAT_UPDATE"
+  },
+  {
+    "id": 202,
+    "name": "EVENT_NETWORK_PED_LEFT_BEHIND"
+  },
+  {
+    "id": 203,
+    "name": "EVENT_NETWORK_INBOX_MSGS_RCVD"
+  },
+  {
+    "id": 204,
+    "name": "EVENT_NETWORK_ATTEMPT_HOST_MIGRATION"
+  },
+  {
+    "id": 205,
+    "name": "EVENT_NETWORK_INCREMENT_STAT"
+  },
+  {
+    "id": 206,
+    "name": "EVENT_NETWORK_SESSION_EVENT"
+  },
+  {
+    "id": 207,
+    "name": "EVENT_NETWORK_TRANSITION_STARTED"
+  },
+  {
+    "id": 208,
+    "name": "EVENT_NETWORK_TRANSITION_EVENT"
+  },
+  {
+    "id": 209,
+    "name": "EVENT_NETWORK_TRANSITION_MEMBER_JOINED"
+  },
+  {
+    "id": 210,
+    "name": "EVENT_NETWORK_TRANSITION_MEMBER_LEFT"
+  },
+  {
+    "id": 211,
+    "name": "EVENT_NETWORK_TRANSITION_PARAMETER_CHANGED"
+  },
+  {
+    "id": 212,
+    "name": "EVENT_NETWORK_CLAN_KICKED"
+  },
+  {
+    "id": 213,
+    "name": "EVENT_NETWORK_TRANSITION_STRING_CHANGED"
+  },
+  {
+    "id": 214,
+    "name": "EVENT_NETWORK_TRANSITION_GAMER_INSTRUCTION"
+  },
+  {
+    "id": 215,
+    "name": "EVENT_NETWORK_PRESENCE_INVITE"
+  },
+  {
+    "id": 216,
+    "name": "EVENT_NETWORK_PRESENCE_INVITE_REMOVED"
+  },
+  {
+    "id": 217,
+    "name": "EVENT_NETWORK_PRESENCE_INVITE_REPLY"
+  },
+  {
+    "id": 218,
+    "name": "EVENT_NETWORK_CASH_TRANSACTION_LOG"
+  },
+  {
+    "id": 219,
+    "name": "EVENT_NETWORK_CLAN_RANK_CHANGE"
+  },
+  {
+    "id": 220,
+    "name": "EVENT_NETWORK_VEHICLE_UNDRIVABLE"
+  },
+  {
+    "id": 221,
+    "name": "EVENT_NETWORK_PRESENCE_TRIGGER"
+  },
+  {
+    "id": 222,
+    "name": "EVENT_NETWORK_PRESENCE_EMAIL"
+  },
+  {
+    "id": 223,
+    "name": "EVENT_NETWORK_FOLLOW_INVITE_RECEIVED"
+  },
+  {
+    "id": 224,
+    "name": "EVENT_NETWORK_ADMIN_INVITED"
+  },
+  {
+    "id": 225,
+    "name": "EVENT_NETWORK_SPECTATE_LOCAL"
+  },
+  {
+    "id": 226,
+    "name": "EVENT_NETWORK_CLOUD_EVENT"
+  },
+  {
+    "id": 227,
+    "name": "EVENT_NETWORK_SHOP_TRANSACTION"
+  },
+  {
+    "id": 228,
+    "name": "EVENT_NETWORK_PERMISSION_CHECK_RESULT"
+  },
+  {
+    "id": 229,
+    "name": "EVENT_NETWORK_APP_LAUNCHED"
+  },
+  {
+    "id": 230,
+    "name": "EVENT_NETWORK_ONLINE_PERMISSIONS_UPDATED"
+  },
+  {
+    "id": 231,
+    "name": "EVENT_NETWORK_SYSTEM_SERVICE_EVENT"
+  },
+  {
+    "id": 232,
+    "name": "EVENT_NETWORK_REQUEST_DELAY"
+  },
+  {
+    "id": 233,
+    "name": "EVENT_NETWORK_SOCIAL_CLUB_ACCOUNT_LINKED"
+  },
+  {
+    "id": 234,
+    "name": "EVENT_NETWORK_SCADMIN_PLAYER_UPDATED"
+  },
+  {
+    "id": 235,
+    "name": "EVENT_NETWORK_SCADMIN_RECEIVED_CASH"
+  },
+  {
+    "id": 236,
+    "name": "EVENT_NETWORK_CLAN_INVITE_REQUEST_RECEIVED"
+  },
+  {
+    "id": 237,
+    "name": "EVENT_0x93AC2785"
+  },
+  {
+    "id": 238,
+    "name": "EVENT_NETWORK_STUNT_PERFORMED"
+  },
+  {
+    "id": 239,
+    "name": "EVENT_NETWORK_FIRED_DUMMY_PROJECTILE"
+  },
+  {
+    "id": 240,
+    "name": "EVENT_NETWORK_PLAYER_ENTERED_VEHICLE"
+  },
+  {
+    "id": 241,
+    "name": "EVENT_NETWORK_PLAYER_ACTIVATED_SPECIAL_ABILITY"
+  },
+  {
+    "id": 242,
+    "name": "EVENT_NETWORK_PLAYER_DEACTIVATED_SPECIAL_ABILITY"
+  },
+  {
+    "id": 243,
+    "name": "EVENT_NETWORK_PLAYER_SPECIAL_ABILITY_FAILED_ACTIVATION"
+  },
+  {
+    "id": 244,
+    "name": "EVENT_NETWORK_FIRED_VEHICLE_PROJECTILE"
+  },
+  {
+    "id": 245,
+    "name": "EVENT_NETWORK_SC_MEMBERSHIP_STATUS"
+  },
+  {
+    "id": 246,
+    "name": "EVENT_NETWORK_SC_BENEFITS_STATUS"
+  },
+  {
+    "id": 247,
+    "name": "EVENT_0x4A8A5373"
+  },
+  {
+    "id": 248,
+    "name": "EVENT_ERRORS_UNKNOWN_ERROR"
+  },
+  {
+    "id": 249,
+    "name": "EVENT_ERRORS_ARRAY_OVERFLOW"
+  },
+  {
+    "id": 250,
+    "name": "EVENT_ERRORS_INSTRUCTION_LIMIT"
+  },
+  {
+    "id": 251,
+    "name": "EVENT_ERRORS_STACK_OVERFLOW"
+  },
+  {
+    "id": 252,
+    "name": "EVENT_0x063E563B"
+  },
+  {
+    "id": 253,
+    "name": "EVENT_0x9DEA6A90"
+  },
+  {
+    "id": -1,
+    "name": "EVENT_INVALID"
+  }
+]

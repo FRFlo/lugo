@@ -1,0 +1,1 @@
+function UseParticleFxAsset(name) end

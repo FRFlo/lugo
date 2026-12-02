@@ -1,0 +1,1 @@
+function CreateVehicle(...) end
