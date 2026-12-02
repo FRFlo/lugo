@@ -743,6 +743,8 @@ func (s *Server) handleMessageContext(parent context.Context, req Request) {
 		s.handleDidClose(req)
 	case "lugo/reindex":
 		s.handleReindex(req)
+	case "lugo/resourceGraph":
+		s.handleWorkspaceResourceGraph(req)
 	case "lugo/debugExport":
 		s.handleDebugExport(req)
 

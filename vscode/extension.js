@@ -1,3 +1,4 @@
+const { openResourceGraph } = require("./resource_graph");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -566,6 +567,7 @@ async function activate(context) {
 	});
 	telemetry.record("extension_activated", { os: os.platform(), arch: os.arch() });
 
+	context.subscriptions.push(vscode.commands.registerCommand("lugo.fivem.graph", () => openResourceGraph(vscode, context, () => client)));
 	const resourceProvider = new FiveMResourceProvider();
 	const resourceView = vscode.window.createTreeView("lugo.fivemResources", { treeDataProvider: resourceProvider, showCollapseAll: false });
 	const resourceStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);

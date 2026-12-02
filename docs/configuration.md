@@ -112,5 +112,12 @@ Available via the VS Code Command Palette (`Ctrl+Shift+P`):
 * **Lugo: Ignore Diagnostic:** Instantly adds a `---@diagnostic disable-next-line` (or `disable-file`) comment for the selected rule (Triggered via Quick Fix Code Actions).
 * **Lugo: Export Debug Data...:** Export selected workspace/index/resource data for troubleshooting without exposing source files by default.
 * **Lugo: Refresh FiveM Resources:** Refresh the asynchronous FiveM Resources view in the Explorer.
+* **Lugo: Open FiveM Resource Graph:** Open an interactive graph of the workspace resources.
 
 The Explorer also provides folder actions for adding a directory to `libraryPaths` or `ignoreGlobs`. The FiveM Resources view discovers manifests asynchronously and refreshes after relevant diagnostics or workspace changes.
+
+The resource graph can also be opened from the FiveM Resources view title. Search for or select a resource to focus on its incoming and outgoing links; drag nodes and the canvas, scroll to zoom, or use **Show all** to return to the workspace. The relation list names each link and can open one source occurrence. Yellow nodes represent referenced resources that were not found. Use **Refresh** to recalculate the graph, including unsaved Lua and declared JavaScript, TypeScript, C# source and NUI files.
+
+Resources are grouped by their parent folder. Select one to arrange its neighbours by direction and show orthogonal links; dashed links are incoming and solid links are outgoing. Multiple relations between the same two resources share a line and remain individually accessible in the list. Enable **Overview links** to show connections across the whole workspace.
+
+The graph combines manifest dependencies and includes, export calls, events and framework callbacks, convars, resource API calls, resolved Lua modules and literal NUI callbacks. It is a static view: dynamically computed names and compiled `.net.dll` contents can be missing, and some links based on matching event or convar names are potential relationships. Scripts and assets subject to workspace ignore and size settings are not scanned.
