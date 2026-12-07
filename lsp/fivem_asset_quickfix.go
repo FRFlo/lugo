@@ -117,7 +117,7 @@ func (s *Server) fiveMAssetCaseFix(doc *Document, uri string, diag Diagnostic) (
 		return CodeAction{}, false
 	}
 	return CodeAction{
-		Title: fmt.Sprintf("Change manifest path to '%s'", match), Kind: "quickfix",
+		Title: fmt.Sprintf(s.message("action.change-manifest-path"), match), Kind: "quickfix",
 		Diagnostics: []Diagnostic{diag},
 		Edit:        &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: diag.Range, NewText: string(quote) + match + string(quote)}}}},
 	}, true

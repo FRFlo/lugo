@@ -80,3 +80,13 @@ async function run() {
 }
 
 run().catch(error => { console.error(error); process.exitCode = 1; });
+
+async function frenchRejection() {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "lugo-apply-fr-"));
+	const bridge = createApplyBridge({ env: { language: "fr-FR" }, workspace: {} }, root, path.join(root, ".sync"));
+	try {
+		await assert.rejects(bridge.apply({ operationId: "0123456789abcdef0123456789abcdef", files: [] }), /Ensemble de fichiers à modifier invalide/);
+	} finally { await bridge.close(); fs.rmSync(root, { recursive: true, force: true }); }
+}
+
+frenchRejection().catch(error => { console.error(error); process.exitCode = 1; });

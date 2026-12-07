@@ -1,16 +1,32 @@
 import importlib.util
 import json
+import os
+import subprocess
+import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).with_name("benchmark.py")
 SPEC = importlib.util.spec_from_file_location("lsp_benchmark", SCRIPT)
 benchmark = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(benchmark)
+with patch.dict(os.environ, {"LUGO_MCP_LOCALE": "en"}):
+    SPEC.loader.exec_module(benchmark)
 
 
 class SafeOutputTests(unittest.TestCase):
+    def test_french_argument_errors_are_localized(self):
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--iterations", "0"],
+            env={**os.environ, "LUGO_MCP_LOCALE": "fr"},
+            text=True,
+            capture_output=True,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("les arguments suivants sont obligatoires", result.stderr)
+        self.assertIn("--server", result.stderr)
+
     def test_lsp_error_discards_identifying_server_text(self):
         fake_path = "/private/identifiable-corpus/secret.lua"
         response = {

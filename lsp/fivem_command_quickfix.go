@@ -32,7 +32,7 @@ func (s *Server) fiveMCommandQuickFixes(doc *Document, uri string, diag Diagnost
 		prefix = ""
 	}
 	quotedName := strings.ReplaceAll(strings.ReplaceAll(name, "\\", "\\\\"), "'", "\\'")
-	body := prefix + "RegisterCommand('" + quotedName + "', function(source, args, raw)\n\t-- TODO: implement command behavior\nend, %s)\n"
+	body := prefix + "RegisterCommand('" + quotedName + "', function(source, args, raw)\n\t-- " + s.message("action.command-todo") + "\nend, %s)\n"
 	rng := getRange(doc.Tree, insertAt, insertAt)
 	makeAction := func(restricted bool, label string) CodeAction {
 		value := "false"
@@ -40,14 +40,14 @@ func (s *Server) fiveMCommandQuickFixes(doc *Document, uri string, diag Diagnost
 			value = "true"
 		}
 		return CodeAction{
-			Title: "Declare '" + name + "' as " + label,
+			Title: fmt.Sprintf(s.message("action.command-declare"), name, label),
 			Kind:  "quickfix", Diagnostics: []Diagnostic{diag},
 			Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{
 				uri: {{Range: rng, NewText: fmt.Sprintf(body, value)}},
 			}},
 		}
 	}
-	return []CodeAction{makeAction(true, "restricted (ACE permission required)"), makeAction(false, "unrestricted")}
+	return []CodeAction{makeAction(true, s.message("action.command-restricted")), makeAction(false, s.message("action.command-unrestricted"))}
 }
 
 func fiveMCommandNameAtDiagnostic(doc *Document, diag Diagnostic) string {

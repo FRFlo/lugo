@@ -51,5 +51,5 @@ func (s *Server) manifestDirectiveQuickFix(doc *Document, uri string, diag Diagn
 	if match == "" {
 		return CodeAction{}, false
 	}
-	return CodeAction{Title: fmt.Sprintf("Change manifest directive to '%s'", match), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: getNodeRange(doc.Tree, call.Left), NewText: match}}}}}, true
+	return CodeAction{Title: fmt.Sprintf(s.message("action.change-manifest-directive"), match), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: getNodeRange(doc.Tree, call.Left), NewText: match}}}}}, true
 }

@@ -4,12 +4,17 @@
 *.prof
 *.out
 !vscode/package.json
+!vscode/package.nls*.json
+!localization/*.json
 !vscode/package-lock.json
 !vscode/language-configuration.json
 !vscode/snippets/fivem.json
+!vscode/snippets/fivem.fr.json
+!vscode/snippets/fivem.template.json
 !.vscode/launch.json
 !example.ci.json
 node_modules
+__pycache__/
 bin
 dist
 .gitnexus

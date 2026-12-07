@@ -61,7 +61,7 @@ func (s *Server) buildFiveMEntityLifecycleDiagnostics(doc *Document) []Diagnosti
 		if !state.exists {
 			if state.firstUse == ast.InvalidNode {
 				state.firstUse = id
-				diags = append(diags, Diagnostic{Range: getNodeRange(doc.Tree, id), Severity: SeverityWarning, Code: "fivem-entity-use-before-existence-check", Message: fmt.Sprintf("Entity '%s' is used before checking DoesEntityExist.", state.name)})
+				diags = append(diags, Diagnostic{Range: getNodeRange(doc.Tree, id), Severity: SeverityWarning, Code: "fivem-entity-use-before-existence-check", Message: fmt.Sprintf(s.message("entity.existence"), state.name)})
 			}
 		}
 	}

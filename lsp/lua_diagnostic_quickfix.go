@@ -6,12 +6,13 @@ import (
 
 	"github.com/FRFlo/lugo/ast"
 	"github.com/FRFlo/lugo/lexer"
+	"github.com/FRFlo/lugo/localization"
 	"github.com/FRFlo/lugo/token"
 )
 
 // luaDiagnosticQuickFix only uses the current syntax tree and exact diagnostic
 // ranges. These actions are intentional suggestions, not source.fixAll edits.
-func luaDiagnosticQuickFix(doc *Document, uri string, diag Diagnostic) (CodeAction, bool) {
+func luaDiagnosticQuickFix(doc *Document, uri string, diag Diagnostic, locale string) (CodeAction, bool) {
 	if doc == nil || doc.Tree == nil || len(doc.Errors) != 0 {
 		return CodeAction{}, false
 	}
@@ -47,7 +48,7 @@ func luaDiagnosticQuickFix(doc *Document, uri string, diag Diagnostic) (CodeActi
 					if !valid(last) || tree.Nodes[last].Kind == ast.KindVararg {
 						break
 					}
-					return makeAction("Add vararg parameter", tree.Nodes[last].End, tree.Nodes[last].End, ", ...")
+					return makeAction(localization.Message(locale, "action.add-vararg"), tree.Nodes[last].End, tree.Nodes[last].End, ", ...")
 				}
 				// Lex the function header, so comments and method names cannot be
 				// mistaken for the opening parenthesis.
@@ -55,7 +56,7 @@ func luaDiagnosticQuickFix(doc *Document, uri string, diag Diagnostic) (CodeActi
 				for tok := lex.Next(); tok.Kind != token.EOF; tok = lex.Next() {
 					if tok.Kind == token.LParen {
 						pos := fn.Start + tok.End
-						return makeAction("Add vararg parameter", pos, pos, "...")
+						return makeAction(localization.Message(locale, "action.add-vararg"), pos, pos, "...")
 					}
 				}
 				break
@@ -84,7 +85,7 @@ func luaDiagnosticQuickFix(doc *Document, uri string, diag Diagnostic) (CodeActi
 			if value.Kind == ast.KindCallExpr || value.Kind == ast.KindMethodCall || value.Kind == ast.KindVararg {
 				continue
 			}
-			return makeAction("Make implicit nil values explicit", value.End, value.End, strings.Repeat(", nil", int(lhs.Count-rhs.Count)))
+			return makeAction(localization.Message(locale, "action.explicit-nil"), value.End, value.End, strings.Repeat(", nil", int(lhs.Count-rhs.Count)))
 		}
 	case "constant-condition", "unreachable-branch":
 		for i := 1; i < len(tree.Nodes); i++ {
@@ -156,7 +157,7 @@ func luaDiagnosticQuickFix(doc *Document, uri string, diag Diagnostic) (CodeActi
 				b := tree.Nodes[selected]
 				body = string(src[b.Start:b.End])
 			}
-			return makeAction("Simplify constant if statement", n.Start, n.End, "do\n"+body+"\nend")
+			return makeAction(localization.Message(locale, "action.simplify-if"), n.Start, n.End, "do\n"+body+"\nend")
 		}
 	case "duplicate-field":
 		for i := 1; i < len(tree.Nodes); i++ {
@@ -195,7 +196,7 @@ func luaDiagnosticQuickFix(doc *Document, uri string, diag Diagnostic) (CodeActi
 					if prev.End > next.Start || !luaQuickFixFieldSeparator(src[prev.End:next.Start]) {
 						continue
 					}
-					return makeAction("Remove identical duplicate field", prev.Start, next.Start, "")
+					return makeAction(localization.Message(locale, "action.remove-duplicate-field"), prev.Start, next.Start, "")
 				}
 			}
 		}

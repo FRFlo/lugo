@@ -1,0 +1,62 @@
+[
+  {
+    "prefix": "fxmanifest",
+    "body": [
+      "fx_version '${1:cerulean}'",
+      "game '${2:gta5}'",
+      "lua54 'yes'",
+      "",
+      "${3:client_script '${4:client.lua}'}${0}"
+    ]
+  },
+  {
+    "prefix": "RegisterNetEvent",
+    "body": [
+      "RegisterNetEvent('${1:resource:event}', function(${2})",
+      "\t${3}",
+      "end)${0}"
+    ]
+  },
+  {
+    "prefix": "AddEventHandler",
+    "body": [
+      "AddEventHandler('${1:resource:event}', function(${2})",
+      "\t${3}",
+      "end)${0}"
+    ]
+  },
+  {
+    "prefix": "CreateThread",
+    "body": [
+      "CreateThread(function()",
+      "\t${1}",
+      "end)${0}"
+    ]
+  },
+  {
+    "prefix": "TriggerServerEvent",
+    "body": [
+      "TriggerServerEvent('${1:resource:event}'${2:, ...})"
+    ]
+  },
+  {
+    "prefix": "TriggerClientEvent",
+    "body": [
+      "TriggerClientEvent('${1:resource:event}', ${2:source}${3:, ...})"
+    ]
+  },
+  {
+    "prefix": "RegisterCommand",
+    "body": [
+      "RegisterCommand('${1:command}', function(${2:source}, args, rawCommand)",
+      "\t${3}",
+      "end, ${4:false})"
+    ]
+  },
+  {
+    "prefix": "GetEntityCoords",
+    "body": [
+      "local ${1:coords} = GetEntityCoords(${2:PlayerPedId()})"
+    ]
+  }
+]

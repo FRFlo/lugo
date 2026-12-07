@@ -16,7 +16,7 @@ import (
 func (s *server) registerWorkspaceFixTools(m *mcp.Server) {
 	s.tool(m, &mcp.Tool{
 		Name:         "lugo_workspace_safe_fixes",
-		Description:  "Return safe source.fixAll edits for Lua files in the workspace without modifying files.",
+		Description:  s.message("mcp.description.lugo_workspace_safe_fixes"),
 		InputSchema:  schema(`{"type":"object"}`),
 		OutputSchema: schema(`{"type":"object","required":["changes"],"properties":{"changes":{"type":"object"}}}`),
 	}, s.workspaceSafeFixes)
@@ -32,7 +32,7 @@ func (s *server) workspaceSafeFixes(ctx context.Context, _ *mcp.CallToolRequest)
 	for _, uri := range documents {
 		parsed, err := url.Parse(uri)
 		if err != nil {
-			return nil, fmt.Errorf("invalid indexed document URI: %s", uri)
+			return nil, fmt.Errorf(message("mcp.fixes.invalid_uri"), uri)
 		}
 		if parsed.Scheme != "file" {
 			continue
@@ -49,10 +49,10 @@ func (s *server) workspaceSafeFixes(ctx context.Context, _ *mcp.CallToolRequest)
 		}
 		rel, err := filepath.Rel(s.root, path)
 		if err != nil {
-			return nil, fmt.Errorf("resolve indexed document path: %w", err)
+			return nil, fmt.Errorf(message("mcp.fixes.resolve"), err)
 		}
 		if _, err := s.safePath(rel); err != nil {
-			return nil, fmt.Errorf("indexed document escapes workspace root: %s", uri)
+			return nil, fmt.Errorf(message("mcp.fixes.outside"), uri)
 		}
 
 		params, err := json.Marshal(map[string]any{
@@ -69,7 +69,7 @@ func (s *server) workspaceSafeFixes(ctx context.Context, _ *mcp.CallToolRequest)
 		}
 		var actions []lsp.CodeAction
 		if err := json.Unmarshal(result, &actions); err != nil {
-			return nil, fmt.Errorf("decode safe fixes for %s: %w", uri, err)
+			return nil, fmt.Errorf(message("mcp.fixes.decode"), uri, err)
 		}
 		for _, action := range actions {
 			if action.Kind != "source.fixAll" || action.Edit == nil {

@@ -39,12 +39,16 @@
   },
   "Trigger server event": {
     "prefix": "TriggerServerEvent",
-    "body": ["TriggerServerEvent('${1:resource:event}'${2:, ...})"],
+    "body": [
+      "TriggerServerEvent('${1:resource:event}'${2:, ...})"
+    ],
     "description": "Send an event from a client to the server"
   },
   "Trigger client event": {
     "prefix": "TriggerClientEvent",
-    "body": ["TriggerClientEvent('${1:resource:event}', ${2:source}${3:, ...})"],
+    "body": [
+      "TriggerClientEvent('${1:resource:event}', ${2:source}${3:, ...})"
+    ],
     "description": "Send an event from the server to a client"
   },
   "Register command": {
@@ -58,7 +62,9 @@
   },
   "Get entity coordinates": {
     "prefix": "GetEntityCoords",
-    "body": ["local ${1:coords} = GetEntityCoords(${2:PlayerPedId()})"],
+    "body": [
+      "local ${1:coords} = GetEntityCoords(${2:PlayerPedId()})"
+    ],
     "description": "Get the coordinates of an entity"
   }
 }

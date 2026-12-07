@@ -22,34 +22,34 @@ type readLibraryDocumentArgs struct {
 func (s *server) registerLibraryTools(m *mcp.Server) {
 	s.tool(m, &mcp.Tool{
 		Name:        "lugo_read_library_document",
-		Description: "Read a source document inside an explicitly configured external library.",
+		Description: s.message("mcp.description.lugo_read_library_document"),
 		InputSchema: schema(`{"type":"object","required":["path"],"properties":{"path":{"type":"string"}}}`),
 	}, s.readLibraryDocument)
 }
 
 func (s *server) readLibraryDocument(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	if req == nil || req.Params == nil {
-		return nil, fmt.Errorf("path is required")
+		return nil, fmt.Errorf("%s", s.message("mcp.library.path_required"))
 	}
 	var args readLibraryDocumentArgs
 	if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
 		return nil, err
 	}
 	if !filepath.IsAbs(args.Path) || strings.TrimSpace(args.Path) == "" {
-		return nil, fmt.Errorf("path must be an absolute path inside a configured library")
+		return nil, fmt.Errorf("%s", s.message("mcp.library.absolute_path"))
 	}
 
 	resolved, err := filepath.EvalSymlinks(args.Path)
 	if err != nil {
-		return nil, fmt.Errorf("library document is unavailable")
+		return nil, fmt.Errorf("%s", s.message("mcp.library.unavailable"))
 	}
 	resolved, err = filepath.Abs(resolved)
 	if err != nil {
-		return nil, fmt.Errorf("library document is unavailable")
+		return nil, fmt.Errorf("%s", s.message("mcp.library.unavailable"))
 	}
 	info, err := os.Stat(resolved)
 	if err != nil || !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("library document is unavailable")
+		return nil, fmt.Errorf("%s", s.message("mcp.library.unavailable"))
 	}
 
 	// LibraryPaths can change through lugo_configure. Take the same lock used
@@ -74,12 +74,12 @@ func (s *server) readLibraryDocument(_ context.Context, req *mcp.CallToolRequest
 	}
 	s.workspaceMu.RUnlock()
 	if !allowed {
-		return nil, fmt.Errorf("library document is outside configured library paths")
+		return nil, fmt.Errorf("%s", s.message("mcp.library.outside"))
 	}
 
 	file, err := os.Open(resolved)
 	if err != nil {
-		return nil, fmt.Errorf("library document is unavailable")
+		return nil, fmt.Errorf("%s", s.message("mcp.library.unavailable"))
 	}
 	defer file.Close()
 
@@ -89,10 +89,10 @@ func (s *server) readLibraryDocument(_ context.Context, req *mcp.CallToolRequest
 	}
 	data, err := io.ReadAll(io.LimitReader(file, limit+1))
 	if err != nil {
-		return nil, fmt.Errorf("read library document: %w", err)
+		return nil, fmt.Errorf(s.message("mcp.library.read"), err)
 	}
 	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("library document exceeds maximum file size")
+		return nil, fmt.Errorf("%s", s.message("mcp.library.too_large"))
 	}
 	return textResult(string(data)), nil
 }

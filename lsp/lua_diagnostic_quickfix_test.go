@@ -39,7 +39,7 @@ func TestLuaDiagnosticQuickFix(t *testing.T) {
 				t.Fatal("missing marker")
 			}
 			diag := Diagnostic{Code: tc.code, Range: getRange(tree, uint32(idx), uint32(idx+len(tc.marker)))}
-			action, ok := luaDiagnosticQuickFix(&Document{Tree: tree}, "file:///test.lua", diag)
+			action, ok := luaDiagnosticQuickFix(&Document{Tree: tree}, "file:///test.lua", diag, "en")
 			if tc.want == "" {
 				if ok {
 					t.Fatalf("unexpected action: %+v", action)

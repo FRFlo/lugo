@@ -90,9 +90,9 @@ func (s *Server) stateBagKeyQuickFix(doc *Document, uri string, diag Diagnostic)
 	} else if n.Kind != ast.KindIdent {
 		return CodeAction{}, false
 	}
-	title := "Change state bag key to '%s'"
+	title := s.message("action.state-change")
 	if diag.Code == "fivem-state-bag-missing-key" {
-		title = "Change state bag key to '%s' (suggestion)"
+		title = s.message("action.state-suggest")
 	}
 	return CodeAction{Title: fmt.Sprintf(title, spelling), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: diag.Range, NewText: replacement}}}}}, true
 }

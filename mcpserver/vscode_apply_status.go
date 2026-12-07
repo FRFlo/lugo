@@ -22,7 +22,7 @@ var vscodeOperationIDPattern = regexp.MustCompile(`^[a-f0-9]{32}$`)
 func (s *server) registerStatusTools(m *mcp.Server) {
 	s.tool(m, &mcp.Tool{
 		Name:         "lugo_vscode_apply_status",
-		Description:  "Check and reconcile a VS Code workspace edit by operationId. Unknown or expired IDs must not be retried as applies.",
+		Description:  s.message("mcp.description.lugo_vscode_apply_status"),
 		InputSchema:  schema(`{"type":"object","required":["operationId"],"properties":{"operationId":{"type":"string","pattern":"^[a-f0-9]{32}$"},"root":{"type":"string"}}}`),
 		OutputSchema: schema(`{"type":"object","required":["operationId","state"],"properties":{"operationId":{"type":"string"},"state":{"type":"string"},"applied":{"type":"boolean"},"reconciled":{"type":"boolean"},"version":{"type":"integer"},"sourceHash":{"type":"string"},"error":{"type":"string"}}}`),
 	}, s.vscodeApplyOperationStatus)
@@ -30,14 +30,14 @@ func (s *server) registerStatusTools(m *mcp.Server) {
 
 func (s *server) vscodeApplyOperationStatus(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	if req == nil || req.Params == nil {
-		return nil, fmt.Errorf("operationId is required")
+		return nil, fmt.Errorf("%s", s.message("mcp.status.id_required"))
 	}
 	var args struct {
 		OperationID string `json:"operationId"`
 		Root        string `json:"root"`
 	}
 	if err := json.Unmarshal(req.Params.Arguments, &args); err != nil || !vscodeOperationIDPattern.MatchString(args.OperationID) {
-		return nil, fmt.Errorf("operationId must be 32 lowercase hexadecimal characters")
+		return nil, fmt.Errorf("%s", s.message("mcp.status.id_format"))
 	}
 	root := s.root
 	roots := s.declaredRoots()
@@ -46,7 +46,7 @@ func (s *server) vscodeApplyOperationStatus(ctx context.Context, req *mcp.CallTo
 		var found bool
 		root, found = s.declaredRootForSelectorFromRoots(strings.TrimPrefix(args.Root, "@"), roots)
 		if !found {
-			return nil, fmt.Errorf("root does not name a declared workspace folder")
+			return nil, fmt.Errorf("%s", s.message("mcp.status.root"))
 		}
 	}
 	selectedRoot, _ := canonicalSnapshotRoot(root)
@@ -64,25 +64,25 @@ func (s *server) vscodeApplyOperationStatus(ctx context.Context, req *mcp.CallTo
 	httpReq.Header.Set("Authorization", "Bearer "+endpoint.Token)
 	response, err := (&http.Client{Transport: transport}).Do(httpReq)
 	if err != nil {
-		return nil, fmt.Errorf("read VS Code apply status: %w", err)
+		return nil, fmt.Errorf(s.message("mcp.status.read"), err)
 	}
 	defer response.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(response.Body, vscodeApplyStatusLimit+1))
 	if err != nil {
-		return nil, fmt.Errorf("read VS Code apply status: %w", err)
+		return nil, fmt.Errorf(s.message("mcp.status.read"), err)
 	}
 	if len(data) > vscodeApplyStatusLimit {
-		return nil, fmt.Errorf("VS Code apply status exceeded size limit")
+		return nil, fmt.Errorf("%s", s.message("mcp.status.large"))
 	}
 	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("VS Code apply status request failed: %s", response.Status)
+		return nil, fmt.Errorf(s.message("mcp.status.request"), response.Status)
 	}
 	var result vscodeApplyResponse
 	if err := json.Unmarshal(data, &result); err != nil {
-		return nil, fmt.Errorf("invalid VS Code apply status response")
+		return nil, fmt.Errorf("%s", s.message("mcp.status.response"))
 	}
 	if result.OperationID != "" && result.OperationID != args.OperationID {
-		return nil, fmt.Errorf("VS Code apply status returned a different operationId")
+		return nil, fmt.Errorf("%s", s.message("mcp.status.other_id"))
 	}
 	switch result.State {
 	case "unknown", "expired":
@@ -99,11 +99,11 @@ func (s *server) vscodeApplyOperationStatus(ctx context.Context, req *mcp.CallTo
 		return structuredJSONResult(result), nil
 	case "applied":
 		if !result.Applied {
-			return nil, fmt.Errorf("VS Code apply status has invalid applied result")
+			return nil, fmt.Errorf("%s", s.message("mcp.status.applied"))
 		}
 		if len(result.Files) > 0 {
 			if len(result.Files) < 2 {
-				return nil, fmt.Errorf("VS Code apply status has invalid batch result")
+				return nil, fmt.Errorf("%s", s.message("mcp.status.batch"))
 			}
 			seen := make(map[string]bool, len(result.Files))
 			for _, file := range result.Files {
@@ -111,7 +111,7 @@ func (s *server) vscodeApplyOperationStatus(ctx context.Context, req *mcp.CallTo
 					file.Path = "@" + s.declaredRootSelectorFromRoots(root, roots) + "/" + file.Path
 				}
 				if file.Path == "" || file.Text == "" && file.SourceHash != sourceHash(nil) || sourceHash([]byte(file.Text)) != file.SourceHash || file.Version < 1 || seen[file.Path] {
-					return nil, fmt.Errorf("VS Code apply status has invalid batch result")
+					return nil, fmt.Errorf("%s", s.message("mcp.status.batch"))
 				}
 				seen[file.Path] = true
 			}
@@ -131,7 +131,7 @@ func (s *server) vscodeApplyOperationStatus(ctx context.Context, req *mcp.CallTo
 			return structuredJSONResult(map[string]any{"operationId": args.OperationID, "state": "applied", "applied": true, "reconciled": false, "version": result.Version, "sourceHash": result.SourceHash}), nil
 		}
 		if result.Path == "" || !strings.EqualFold(result.SourceHash, sourceHash([]byte(result.Text))) || result.Version < 1 {
-			return nil, fmt.Errorf("VS Code apply status has invalid applied result")
+			return nil, fmt.Errorf("%s", s.message("mcp.status.applied"))
 		}
 		if !isPrimary {
 			result.Path = "@" + s.declaredRootSelectorFromRoots(root, roots) + "/" + result.Path
@@ -143,13 +143,13 @@ func (s *server) vscodeApplyOperationStatus(ctx context.Context, req *mcp.CallTo
 		result.Text = ""
 		return structuredJSONResult(map[string]any{"operationId": args.OperationID, "state": "applied", "applied": true, "reconciled": true, "version": result.Version, "sourceHash": result.SourceHash}), nil
 	default:
-		return nil, fmt.Errorf("VS Code apply status returned an unsupported state")
+		return nil, fmt.Errorf("%s", s.message("mcp.status.unsupported"))
 	}
 }
 
 func (s *server) reconcileVSCodeApply(ctx context.Context, result vscodeApplyResponse) error {
 	if !vscodeOperationIDPattern.MatchString(result.OperationID) {
-		return fmt.Errorf("VS Code apply status has invalid operationId")
+		return fmt.Errorf("%s", s.message("mcp.status.invalid_id"))
 	}
 	roots := s.declaredRoots()
 	root := s.root
@@ -161,17 +161,17 @@ func (s *server) reconcileVSCodeApply(ctx context.Context, result vscodeApplyRes
 		var err error
 		uri, path, _, err = s.documentReference(inputPath)
 		if err != nil {
-			return fmt.Errorf("VS Code apply status path: %w", err)
+			return fmt.Errorf(s.message("mcp.status.path"), err)
 		}
 	} else if strings.HasPrefix(inputPath, "@") {
 		parts := strings.SplitN(strings.TrimPrefix(inputPath, "@"), "/", 2)
 		if len(parts) != 2 {
-			return fmt.Errorf("VS Code apply status has an invalid workspace path")
+			return fmt.Errorf("%s", s.message("mcp.status.workspace_path"))
 		}
 		var found bool
 		root, found = s.declaredRootForSelectorFromRoots(parts[0], roots)
 		if !found {
-			return fmt.Errorf("VS Code apply status has an invalid workspace path")
+			return fmt.Errorf("%s", s.message("mcp.status.workspace_path"))
 		}
 		inputPath = parts[1]
 	}
@@ -180,17 +180,17 @@ func (s *server) reconcileVSCodeApply(ctx context.Context, result vscodeApplyRes
 	isPrimary := primaryRoot != "" && primaryRoot == selectedRoot
 	if !untitled {
 		if strings.Contains(inputPath, `\`) || filepath.IsAbs(inputPath) || filepath.ToSlash(filepath.Clean(filepath.FromSlash(inputPath))) != inputPath || strings.HasPrefix(inputPath, "../") || inputPath == ".." || !strings.HasSuffix(strings.ToLower(inputPath), ".lua") {
-			return fmt.Errorf("VS Code apply status has an invalid workspace path")
+			return fmt.Errorf("%s", s.message("mcp.status.workspace_path"))
 		}
 		var err error
 		path, err = s.applyEditPathWithRoots(result.Path, roots)
 		if err != nil {
-			return fmt.Errorf("VS Code apply status path: %w", err)
+			return fmt.Errorf(s.message("mcp.status.path"), err)
 		}
 		uri = s.workspace.MCPDocumentURI(path)
 	}
 	if err := s.importVSCodeSnapshot(ctx); err != nil {
-		return fmt.Errorf("refresh VS Code snapshot before reconciliation: %w", err)
+		return fmt.Errorf(s.message("mcp.status.refresh"), err)
 	}
 	state := s.snapshotState()
 	state.mu.Lock()
@@ -208,7 +208,7 @@ func (s *server) reconcileVSCodeApply(ctx context.Context, result vscodeApplyRes
 	defer s.workspaceMu.Unlock()
 	previous, imported := rootState.files[name]
 	if imported && (result.Version < previous.version || (result.Version == previous.version && previous.text != result.Text)) {
-		return fmt.Errorf("VS Code apply result is older than the imported snapshot")
+		return fmt.Errorf("%s", s.message("mcp.status.older"))
 	}
 	if !imported || previous.version != result.Version || previous.text != result.Text {
 		method := "textDocument/didOpen"
@@ -219,12 +219,12 @@ func (s *server) reconcileVSCodeApply(ctx context.Context, result vscodeApplyRes
 		}
 		data, _ := json.Marshal(params)
 		if err := s.workspace.MCPNotifyContext(ctx, method, data); err != nil {
-			return fmt.Errorf("update reconciled VS Code buffer: %w", err)
+			return fmt.Errorf(s.message("mcp.status.update"), err)
 		}
 	}
 	rootState.files[name] = importedSnapshotDoc{version: result.Version, text: result.Text}
 	if _, err := s.request(ctx, "lugo/reindex", json.RawMessage(`{}`)); err != nil {
-		return fmt.Errorf("reindex reconciled VS Code buffer: %w", err)
+		return fmt.Errorf(s.message("mcp.status.reindex"), err)
 	}
 	return nil
 }

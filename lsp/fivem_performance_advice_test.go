@@ -47,7 +47,7 @@ func TestFiveMAsyncAlternativeRequiresKnownEquivalent(t *testing.T) {
 	if got := fiveMSQLAsyncAlternative("custom.Sync.query"); got != "" {
 		t.Fatalf("guessed alternative = %q", got)
 	}
-	if got := performanceSQLAdvice("custom.Sync.query"); !strings.Contains(got, "only after confirming") {
+	if got := performanceSQLAdvice("custom.Sync.query", "en"); !strings.Contains(got, "only after confirming") {
 		t.Fatalf("unknown adapter advice = %q", got)
 	}
 }

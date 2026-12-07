@@ -24,7 +24,7 @@ func (s *Server) eventDirectionQuickFix(doc *Document, uri string, diag Diagnost
 		if _, builtin := EventsBuiltin[ev.Name]; builtin {
 			return CodeAction{}, false
 		}
-		if diag.Message != "TriggerServerEvent in server script — use TriggerEvent for local events" {
+		if diag.Message != s.message("event-server-direction") {
 			return CodeAction{}, false
 		}
 		id := ev.NodeID
@@ -38,7 +38,7 @@ func (s *Server) eventDirectionQuickFix(doc *Document, uri string, diag Diagnost
 				if callee.Kind != ast.KindIdent || string(doc.Source()[callee.Start:callee.End]) != "TriggerServerEvent" || int(n.Left) >= len(doc.Resolver.References) || doc.Resolver.References[n.Left] != ast.InvalidNode {
 					return CodeAction{}, false
 				}
-				return CodeAction{Title: "Use 'TriggerEvent' for a local event", Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: getNodeRange(doc.Tree, n.Left), NewText: "TriggerEvent"}}}}}, true
+				return CodeAction{Title: s.message("action.event-local"), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: getNodeRange(doc.Tree, n.Left), NewText: "TriggerEvent"}}}}}, true
 			}
 			id = n.Parent
 		}
@@ -64,7 +64,7 @@ func (s *Server) unknownEventQuickFix(doc *Document, uri string, diag Diagnostic
 			break
 		}
 	}
-	if handler == nil || handler.Name == "" || handler.Name == "*" || diag.Message != fmt.Sprintf("Unknown event '%s' — no trigger or built-in definition found", handler.Name) {
+	if handler == nil || handler.Name == "" || handler.Name == "*" || diag.Message != fmt.Sprintf(s.message("event-unknown"), handler.Name) {
 		return CodeAction{}, false
 	}
 	if _, ok := EventsBuiltin[handler.Name]; ok {
@@ -116,7 +116,7 @@ func (s *Server) unknownEventQuickFix(doc *Document, uri string, diag Diagnostic
 		return CodeAction{}, false
 	}
 	replacement := string(raw[0]) + match + string(raw[0])
-	return CodeAction{Title: fmt.Sprintf("Change event to '%s'", match), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: diag.Range, NewText: replacement}}}}}, true
+	return CodeAction{Title: fmt.Sprintf(s.message("action.event-change"), match), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: diag.Range, NewText: replacement}}}}}, true
 }
 
 // unregisteredEventQuickFix chooses a receiving document only when it contains
@@ -137,7 +137,7 @@ func (s *Server) unregisteredEventQuickFix(doc *Document, uri string, diag Diagn
 			break
 		}
 	}
-	if trigger == nil || trigger.Name == "" || diag.Message != fmt.Sprintf("Network event '%s' triggered but no RegisterNetEvent found in the indexed workspace", trigger.Name) {
+	if trigger == nil || trigger.Name == "" || diag.Message != fmt.Sprintf(s.message("event-unregistered"), trigger.Name) {
 		return CodeAction{}, false
 	}
 	if b, ok := lookupFiveMBuiltinEvent(trigger.Name); ok && b.NetworkBuiltin {
@@ -175,5 +175,5 @@ func (s *Server) unregisteredEventQuickFix(doc *Document, uri string, diag Diagn
 	if handlers != 1 || target == nil || target.Tree == nil || strings.HasPrefix(string(target.Source()), "#!") || strings.HasPrefix(string(target.Source()), "\xef\xbb\xbf") {
 		return CodeAction{}, false
 	}
-	return CodeAction{Title: fmt.Sprintf("Register network event '%s'", trigger.Name), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{target.URI: {{Range: Range{}, NewText: fmt.Sprintf("RegisterNetEvent('%s')\n", trigger.Name)}}}}}, true
+	return CodeAction{Title: fmt.Sprintf(s.message("action.event-register"), trigger.Name), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{target.URI: {{Range: Range{}, NewText: fmt.Sprintf("RegisterNetEvent('%s')\n", trigger.Name)}}}}}, true
 }

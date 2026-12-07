@@ -12,19 +12,19 @@ import (
 // itself be a symlink; that root is resolved once and treated as the boundary.
 func (s *server) rejectSymlinkMutationPath(name string) error {
 	if filepath.IsAbs(name) || strings.TrimSpace(name) == "" {
-		return fmt.Errorf("path must be a non-empty workspace-relative path")
+		return fmt.Errorf("%s", s.message("mcp.error.path-relative"))
 	}
 	clean := filepath.Clean(name)
 	if clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
-		return fmt.Errorf("path escapes workspace root")
+		return fmt.Errorf("%s", s.message("mcp.error.path-escape"))
 	}
 	root, err := filepath.EvalSymlinks(s.root)
 	if err != nil {
-		return fmt.Errorf("cannot resolve workspace root: %w", err)
+		return fmt.Errorf(s.message("mcp.error.resolve-root"), err)
 	}
 	root, err = filepath.Abs(root)
 	if err != nil {
-		return fmt.Errorf("cannot resolve workspace root: %w", err)
+		return fmt.Errorf(s.message("mcp.error.resolve-root"), err)
 	}
 	current := root
 	for _, part := range strings.Split(clean, string(filepath.Separator)) {
@@ -37,10 +37,10 @@ func (s *server) rejectSymlinkMutationPath(name string) error {
 			return nil
 		}
 		if statErr != nil {
-			return fmt.Errorf("inspect mutation path: %w", statErr)
+			return fmt.Errorf(s.message("mcp.error.inspect-mutation"), statErr)
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("mutation path must not contain symbolic links")
+			return fmt.Errorf("%s", s.message("mcp.error.mutation-symlink"))
 		}
 	}
 	return nil

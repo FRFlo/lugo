@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/FRFlo/lugo/localization"
 	"github.com/coalaura/plain"
 )
 
@@ -42,6 +43,9 @@ func getCIState(s *Server) *ciState {
 // It returns an exit code where 0 indicates success and 1 indicates failure or diagnostics with errors.
 func (s *Server) RunCI(configPath string) int {
 	s.IsCI = true
+	if s.locale == "" {
+		s.locale = os.Getenv("LUGO_MCP_LOCALE")
+	}
 
 	s.Log = plain.New(
 		plain.WithTarget(os.Stderr),
@@ -50,14 +54,24 @@ func (s *Server) RunCI(configPath string) int {
 
 	b, err := os.ReadFile(configPath)
 	if err != nil {
-		s.Log.Errorf("Failed to read CI config: %v\n", err)
+		switch {
+		case os.IsNotExist(err):
+			s.Log.Errorf(s.message("ci.config-not-found"), configPath)
+		case os.IsPermission(err):
+			s.Log.Errorf(s.message("ci.config-permission"), configPath)
+		default:
+			s.Log.Errorf(s.message("ci.read-config"), err)
+		}
 		return 1
 	}
 
 	var cfg CIConfig
 	if err = json.Unmarshal(b, &cfg); err != nil {
-		s.Log.Errorf("Failed to parse CI config: %v\n", err)
+		s.Log.Errorf(s.message("ci.parse-config"), ciJSONError(s.locale, b, err))
 		return 1
+	}
+	if cfg.Locale != "" {
+		s.locale = cfg.Locale
 	}
 	if cfg.CIPolicy.FailOnSeverity == "" {
 		cfg.CIPolicy.FailOnSeverity = "error"
@@ -78,16 +92,20 @@ func (s *Server) RunCI(configPath string) int {
 	s.applyInitializationOptions(cfg.Settings)
 	s.refreshWorkspace()
 	if err := s.writeCISARIF(configPath); err != nil {
-		s.Log.Errorf("Failed to write SARIF report.\n")
+		s.Log.Errorf("%s", s.message("ci.sarif-error"))
 		return 1
 	}
 
 	state := getCIState(s)
-	s.Log.Printf("CI completed. Found %d diagnostics (%d errors).\n", s.CIDiagnosticCount, s.CIErrorCount)
+	s.Log.Printf(s.message("ci.completed"), s.CIDiagnosticCount, s.CIErrorCount)
 	if state.failures > 0 {
 		return 1
 	}
 	return 0
+}
+
+func ciJSONError(locale string, data []byte, err error) string {
+	return localization.JSONError(locale, data, err)
 }
 
 func (s *Server) printCIDiagnostics(uri string, diags []Diagnostic) {
@@ -202,11 +220,11 @@ func (s *Server) writeCISARIF(configPath string) error {
 	b, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
 		recordCISARIFFailure("marshal", err)
-		return fmt.Errorf("marshal SARIF report: %w", err)
+		return fmt.Errorf(s.message("ci.sarif-marshal"), err)
 	}
 	if err := os.WriteFile(path, b, 0644); err != nil {
 		recordCISARIFFailure("write", err)
-		return fmt.Errorf("write SARIF report: %w", err)
+		return fmt.Errorf(s.message("ci.sarif-write"), err)
 	}
 	return nil
 }

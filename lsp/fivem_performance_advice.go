@@ -1,6 +1,11 @@
 package lsp
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+
+	"github.com/FRFlo/lugo/localization"
+)
 
 // fiveMSQLAsyncAlternative returns an asynchronous counterpart only when the
 // adapter catalog identifies that exact synchronous call. Unknown adapters
@@ -27,9 +32,9 @@ func fiveMSQLAsyncAlternative(name string) string {
 	return ""
 }
 
-func performanceSQLAdvice(name string) string {
+func performanceSQLAdvice(name, locale string) string {
 	if alternative := fiveMSQLAsyncAlternative(name); alternative != "" {
-		return "Synchronous SQL call may block the FiveM thread; migrate to the recognized asynchronous equivalent " + alternative + " and handle its callback/result."
+		return fmt.Sprintf(localization.Message(locale, "sql.sync-known"), alternative)
 	}
-	return "Synchronous SQL-like call may block the FiveM thread; use an asynchronous API only after confirming the adapter documents an equivalent operation, then handle its callback/result."
+	return localization.Message(locale, "sql.sync-unknown")
 }

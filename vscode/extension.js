@@ -9,6 +9,8 @@ const { discoverResources, parseManifest, renderResource } = require("./fivem_re
 const { createTableHoverProvider } = require("./hover_table");
 const { registerMcp } = require("./mcp");
 const { registerOnboarding } = require("./onboarding");
+const { createTranslator } = require("./localization");
+const t = createTranslator(vscode.env?.language);
 
 const LUA_DOCUMENT_SELECTOR = [
 	{ scheme: "file", language: "lua" },
@@ -128,10 +130,10 @@ class Telemetry {
 class FiveMResourceItem extends vscode.TreeItem {
 	constructor(resource) {
 		super(resource.name, vscode.TreeItemCollapsibleState.None);
-		this.description = `${resource.profile} · ${resource.diagnostics} diagnostics`;
-		this.tooltip = renderResource(resource);
+		this.description = t("runtime.resource.description", t("runtime.profile." + resource.profile), resource.diagnostics);
+		this.tooltip = renderResource(resource, t);
 		this.resource = resource;
-		this.command = { command: "vscode.open", title: "Open manifest", arguments: [vscode.Uri.file(resource.manifestPath)] };
+		this.command = { command: "vscode.open", title: t("runtime.resource.open"), arguments: [vscode.Uri.file(resource.manifestPath)] };
 		this.iconPath = new vscode.ThemeIcon(resource.diagnostics ? "warning" : "server-process");
 	}
 }
@@ -256,33 +258,33 @@ async function runCommand(command, handler) {
 
 const debugExportCategories = [
 	{
-		label: "Tokens",
+		label: t("runtime.debug.tokens"),
 		category: "tokens",
-		description: "All lexer tokens with byte offsets and text",
+		description: t("runtime.debug.tokens.description"),
 		picked: true,
 	},
 	{
-		label: "Identifiers",
+		label: t("runtime.debug.identifiers"),
 		category: "identifiers",
-		description: "Identifier-only token stream for name diffs",
+		description: t("runtime.debug.identifiers.description"),
 		picked: true,
 	},
 	{
-		label: "AST nodes",
+		label: t("runtime.debug.ast"),
 		category: "ast",
-		description: "Flat arena nodes, comments, ranges, and links",
+		description: t("runtime.debug.ast.description"),
 		picked: true,
 	},
 	{
-		label: "Semantic refs",
+		label: t("runtime.debug.semantic"),
 		category: "semantic",
-		description: "Definitions, references, fields, shadows, reassignments",
+		description: t("runtime.debug.semantic.description"),
 		picked: true,
 	},
 	{
-		label: "Global index",
+		label: t("runtime.debug.global"),
 		category: "globalIndex",
-		description: "Workspace symbols and cross-document index entries",
+		description: t("runtime.debug.global.description"),
 		picked: true,
 	},
 ];
@@ -299,7 +301,7 @@ async function restartClient(context) {
 		return true;
 	} catch (error) {
 		telemetry?.record("lsp_restart_failed", { ...errorMetadata(error), duration_ms: elapsedMilliseconds(startedAt) });
-		void vscode.window.showErrorMessage("Lugo LSP could not be started. See the Output panel for details.");
+		void vscode.window.showErrorMessage(t("runtime.start.error"));
 		return false;
 	} finally {
 		restarting = false;
@@ -407,7 +409,7 @@ function scheduleConfigUpdate() {
 			telemetry?.record("configuration_notification_succeeded");
 		} catch (error) {
 			telemetry?.record("configuration_notification_failed", errorMetadata(error));
-			void vscode.window.showWarningMessage("Lugo could not apply the updated configuration.");
+			void vscode.window.showWarningMessage(t("runtime.configuration.error"));
 		}
 	}, 1000);
 }
@@ -530,9 +532,9 @@ async function addToLibraryPaths(folderUri) {
 
 	if (!paths.includes(glob)) {
 		await config.update("workspace.libraryPaths", [...paths, glob], vscode.ConfigurationTarget.Workspace);
-		vscode.window.showInformationMessage(`Added "${glob}" to library paths.`);
+		vscode.window.showInformationMessage(t("runtime.library.added", glob));
 	} else {
-		vscode.window.showInformationMessage(`"${glob}" is already in library paths.`);
+		vscode.window.showInformationMessage(t("runtime.library.exists", glob));
 	}
 }
 
@@ -546,9 +548,9 @@ async function addToIgnoredGlobs(folderUri) {
 
 	if (!globs.includes(glob)) {
 		await config.update("workspace.ignoreGlobs", [...globs, glob], vscode.ConfigurationTarget.Workspace);
-		vscode.window.showInformationMessage(`Added "${glob}" to ignored globs.`);
+		vscode.window.showInformationMessage(t("runtime.ignored.added", glob));
 	} else {
-		vscode.window.showInformationMessage(`"${glob}" is already in ignored globs.`);
+		vscode.window.showInformationMessage(t("runtime.ignored.exists", glob));
 	}
 }
 
@@ -578,14 +580,14 @@ async function activate(context) {
 			workspaceStatus.hide();
 			return;
 		}
-		const message = progress.message || "Preparing workspace...";
-		resourceView.description = `Loading · ${message}`;
+		const message = progress.message || t("runtime.workspace.preparing");
+		resourceView.description = t("runtime.workspace.loading", message);
 		workspaceStatus.text = `$(sync~spin) Lugo: ${message}`;
-		workspaceStatus.tooltip = "Lugo is indexing the workspace and analyzing diagnostics. Editor features may be delayed.";
+		workspaceStatus.tooltip = t("runtime.workspace.status");
 		workspaceStatus.show();
 	};
 	resourceStatus.command = "lugo.fivem.refresh";
-	resourceStatus.tooltip = "Refresh FiveM resources";
+	resourceStatus.tooltip = t("runtime.resource.refresh");
 	let resourceDiscoveries = 0;
 	let resourceRefreshDebounce, resourceDiagnosticsDebounce, resourceDisposed = false, resourceRefreshPending = false;
 	const refreshResources = async () => {
@@ -595,7 +597,7 @@ async function activate(context) {
 			const resources = await resourceProvider.refresh();
 			if (resourceDisposed) return resources;
 			const diagnostics = resources.reduce((total, resource) => total + resource.diagnostics, 0);
-			resourceStatus.text = `$(server) FiveM: ${resources.length} resources`;
+			resourceStatus.text = t("runtime.resource.count", resources.length);
 			resourceStatus.show();
 			telemetry?.record("resource_refresh_succeeded", { duration_ms: elapsedMilliseconds(startedAt), resource_count: Math.min(resources.length, 100000), diagnostic_count: Math.min(diagnostics, 1000000) });
 			return resources;
@@ -643,7 +645,7 @@ async function activate(context) {
 			folders.length === 1 && path.resolve(path.dirname(uri.fsPath)) === path.resolve(folders[0].uri.fsPath))));
 		if (resourceDisposed) return true;
 		if (!handled.every(Boolean)) return false;
-		resourceStatus.text = `$(server) FiveM: ${resourceProvider.resources.length} resources`;
+		resourceStatus.text = t("runtime.resource.count", resourceProvider.resources.length);
 		resourceStatus.show();
 		return true;
 	};
@@ -663,7 +665,7 @@ async function activate(context) {
 				if (error.code !== "ENOENT") scheduleResourceRefresh();
 			});
 		}
-		resourceStatus.text = `$(server) FiveM: ${resourceProvider.resources.length} resources`;
+		resourceStatus.text = t("runtime.resource.count", resourceProvider.resources.length);
 		resourceStatus.show();
 		return true;
 	};
@@ -733,13 +735,13 @@ async function activate(context) {
 
 			if (isFile) {
 				insertLine = 0;
-				snippetText = `---@diagnostic disable-file ${rule} - \${1:reason}\n`;
+				snippetText = `---@diagnostic disable-file ${rule} - \${1:${t("runtime.diagnostic.reason")}}\n`;
 			} else {
 				const targetLine = editor.document.lineAt(line),
 					indent = targetLine.text.match(/^\s*/)[0];
 
 				insertLine = line;
-				snippetText = `${indent}---@diagnostic disable-next-line ${rule} - \${1:reason}\n`;
+				snippetText = `${indent}---@diagnostic disable-next-line ${rule} - \${1:${t("runtime.diagnostic.reason")}}\n`;
 			}
 
 			await editor.insertSnippet(new vscode.SnippetString(snippetText), new vscode.Position(insertLine, 0));
@@ -794,7 +796,7 @@ async function startClient(context) {
 
 	if (!fs.existsSync(serverCommand)) {
 		telemetry?.record("lsp_binary_missing", { platform, arch });
-		void vscode.window.showErrorMessage(`Lugo LSP binary not found for your platform: ${binName}`);
+		void vscode.window.showErrorMessage(t("runtime.binary.missing", binName));
 		throw new Error("LspBinaryMissing");
 	}
 
@@ -930,14 +932,14 @@ async function exportDebugData() {
 	try {
 		if (!client?.isRunning()) {
 			telemetry?.record("debug_export_cancelled", { reason: "client_not_running" });
-			vscode.window.showWarningMessage("Lugo LSP is not running yet.");
+			vscode.window.showWarningMessage(t("runtime.debug.notRunning"));
 			return COMMAND_CANCELLED;
 		}
 
 		const selected = await vscode.window.showQuickPick(debugExportCategories, {
 			canPickMany: true,
-			title: "Lugo: Export Debug Data",
-			placeHolder: "Select the debug data to export",
+			title: t("runtime.debug.title"),
+			placeHolder: t("runtime.debug.select"),
 			ignoreFocusOut: true,
 			matchOnDescription: true,
 		});
@@ -953,10 +955,10 @@ async function exportDebugData() {
 
 		const target = await vscode.window.showSaveDialog({
 			defaultUri: vscode.Uri.file(path.join(os.homedir(), `${safeName}-lugo-debug-${stamp}.json`)),
-			saveLabel: "Export Debug Data",
+			saveLabel: t("runtime.debug.save"),
 			filters: {
-				"JSON files": ["json"],
-				"All files": ["*"],
+				[t("runtime.debug.json")]: ["json"],
+				[t("runtime.debug.all")]: ["*"],
 			},
 		});
 
@@ -968,7 +970,7 @@ async function exportDebugData() {
 		await vscode.window.withProgress(
 			{
 				location: vscode.ProgressLocation.Notification,
-				title: "Lugo: Exporting debug data...",
+				title: t("runtime.debug.progress"),
 				cancellable: false,
 			},
 			async () => {
@@ -981,14 +983,14 @@ async function exportDebugData() {
 		);
 
 		telemetry?.record("debug_export_succeeded", { duration_ms: elapsedMilliseconds(startedAt), category_count: selected.length });
-		const action = await vscode.window.showInformationMessage("Lugo debug data exported successfully.", "Open File");
-		if (action === "Open File") {
+		const action = await vscode.window.showInformationMessage(t("runtime.debug.success"), t("runtime.debug.open"));
+		if (action === t("runtime.debug.open")) {
 			const doc = await vscode.workspace.openTextDocument(target);
 			await vscode.window.showTextDocument(doc, {preview: false});
 		}
 	} catch (error) {
 		telemetry?.record("debug_export_failed", { ...errorMetadata(error), duration_ms: elapsedMilliseconds(startedAt) });
-		vscode.window.showErrorMessage("Lugo debug export failed.");
+		vscode.window.showErrorMessage(t("runtime.debug.error"));
 		throw error;
 	}
 }
@@ -1005,7 +1007,7 @@ async function triggerReindex() {
 		await vscode.window.withProgress(
 			{
 				location: vscode.ProgressLocation.Window,
-				title: "Lugo: Indexing workspace...",
+				title: t("runtime.reindex.progress"),
 				cancellable: false,
 			},
 			() => client.sendRequest("lugo/reindex")

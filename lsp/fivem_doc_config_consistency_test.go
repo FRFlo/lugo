@@ -66,13 +66,26 @@ func mustReadVSCodeSettings(t *testing.T) map[string]vscodeSetting {
 	if err := json.Unmarshal([]byte(mustReadRepoFile(t, filepath.Join("vscode", "package.json"))), &pkg); err != nil {
 		t.Fatalf("unmarshal vscode/package.json: %v", err)
 	}
+	var messages map[string]string
+	if err := json.Unmarshal([]byte(mustReadRepoFile(t, "vscode", "package.nls.json")), &messages); err != nil {
+		t.Fatalf("unmarshal vscode/package.nls.json: %v", err)
+	}
 
 	settings := map[string]vscodeSetting{}
 	for _, block := range pkg.Contributes.Configuration {
 		for key, value := range block.Properties {
+			description := value.MarkdownDescription
+			if strings.HasPrefix(description, "%") && strings.HasSuffix(description, "%") {
+				messageKey := strings.Trim(description, "%")
+				var ok bool
+				description, ok = messages[messageKey]
+				if !ok {
+					t.Fatalf("missing localization key %q", messageKey)
+				}
+			}
 			settings[key] = vscodeSetting{
 				Default:             value.Default,
-				MarkdownDescription: value.MarkdownDescription,
+				MarkdownDescription: description,
 			}
 		}
 	}

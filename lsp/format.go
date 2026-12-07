@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/FRFlo/lugo/lexer"
+	"github.com/FRFlo/lugo/localization"
 	"github.com/FRFlo/lugo/token"
 )
 
@@ -23,7 +24,7 @@ const (
 
 func validateFormattingOptions(options FormattingOptions) error {
 	if options.TabSize < minFormatTabSize || options.TabSize > maxFormatTabSize {
-		return fmt.Errorf("tabSize must be between %d and %d", minFormatTabSize, maxFormatTabSize)
+		return fmt.Errorf(localization.Message("en", "format.tab-size"), minFormatTabSize, maxFormatTabSize)
 	}
 
 	return nil
@@ -80,7 +81,7 @@ func (s *Server) formatDocument(uri string, options FormattingOptions, formatRan
 
 	edits := formatter.Format(doc, formatRange)
 
-	s.Log.Printf("Formatted document in %s (%d edits generated)\n", time.Since(start), len(edits))
+	s.Log.Printf(s.message("log.formatted"), time.Since(start), len(edits))
 
 	return edits
 }
@@ -100,7 +101,7 @@ func (s *Server) handleFormatting(req Request) {
 	}
 
 	if err := validateFormattingOptions(params.Options); err != nil {
-		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Error: ResponseError{Code: -32602, Message: err.Error()}})
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Error: ResponseError{Code: -32602, Message: fmt.Sprintf(s.message("format.tab-size"), minFormatTabSize, maxFormatTabSize)}})
 		return
 	}
 
@@ -124,7 +125,7 @@ func (s *Server) handleRangeFormatting(req Request) {
 	}
 
 	if err := validateFormattingOptions(params.Options); err != nil {
-		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Error: ResponseError{Code: -32602, Message: err.Error()}})
+		WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Error: ResponseError{Code: -32602, Message: fmt.Sprintf(s.message("format.tab-size"), minFormatTabSize, maxFormatTabSize)}})
 		return
 	}
 

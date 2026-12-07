@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/FRFlo/lugo/ast"
+	"github.com/FRFlo/lugo/localization"
 )
 
 // FiveMSQLAdapterMetadata describes an adapter without tying diagnostics to a
@@ -59,7 +60,7 @@ func (s *Server) buildFiveMSQLDiagnostics(doc *Document) []Diagnostic {
 			} else if doc.FiveMProfile.Kind == FiveMProfileServer {
 				code += "-server"
 			}
-			out = append(out, Diagnostic{Range: getNodeRange(doc.Tree, id), Severity: SeverityWarning, Code: code, Message: performanceSQLAdvice(name)})
+			out = append(out, Diagnostic{Range: getNodeRange(doc.Tree, id), Severity: SeverityWarning, Code: code, Message: performanceSQLAdvice(name, s.locale)})
 		}
 		query := callArgument(doc, n, 0)
 		if query == ast.InvalidNode || doc.Tree.Nodes[query].Kind != ast.KindString {
@@ -82,17 +83,17 @@ func (s *Server) buildFiveMSQLDiagnostics(doc *Document) []Diagnostic {
 				}
 				if len(missing) > 0 {
 					sort.Strings(missing)
-					out = append(out, Diagnostic{Range: getNodeRange(doc.Tree, id), Severity: SeverityWarning, Code: "fivem-sql-placeholder-count", Message: fmt.Sprintf("SQL query has named placeholders without matching bindings: %s.", strings.Join(missing, ", "))})
+					out = append(out, Diagnostic{Range: getNodeRange(doc.Tree, id), Severity: SeverityWarning, Code: "fivem-sql-placeholder-count", Message: fmt.Sprintf(s.message("sql.named-bindings"), strings.Join(missing, ", "))})
 				}
 			} else {
 				want := strings.Count(sql, "?")
 				if want != int(doc.Tree.Nodes[args].Count) {
-					out = append(out, Diagnostic{Range: getNodeRange(doc.Tree, id), Severity: SeverityWarning, Code: "fivem-sql-placeholder-count", Message: fmt.Sprintf("SQL query has %d placeholders but %d arguments were supplied.", want, doc.Tree.Nodes[args].Count)})
+					out = append(out, Diagnostic{Range: getNodeRange(doc.Tree, id), Severity: SeverityWarning, Code: "fivem-sql-placeholder-count", Message: fmt.Sprintf(s.message("sql.argument-count"), want, doc.Tree.Nodes[args].Count)})
 				}
 			}
 		}
 		if len(schemas) > 0 {
-			out = append(out, sqlSchemaDiagnostics(doc, id, sql, schemas)...)
+			out = append(out, sqlSchemaDiagnostics(doc, id, sql, schemas, s.locale)...)
 		}
 	}
 	return out
@@ -220,19 +221,19 @@ func sqlSchemas(src []byte) map[string]sqlSchema {
 	return out
 }
 
-func sqlSchemaDiagnostics(doc *Document, id ast.NodeID, sql string, schemas map[string]sqlSchema) []Diagnostic {
+func sqlSchemaDiagnostics(doc *Document, id ast.NodeID, sql string, schemas map[string]sqlSchema, locale string) []Diagnostic {
 	var out []Diagnostic
 	for _, m := range sqlFromRE.FindAllStringSubmatch(sql, -1) {
 		table := strings.ToLower(m[1])
 		if _, ok := schemas[table]; !ok {
-			out = append(out, Diagnostic{Range: getNodeRange(doc.Tree, id), Severity: SeverityWarning, Code: "fivem-sql-unknown-table", Message: fmt.Sprintf("SQL references undeclared table %q.", m[1])})
+			out = append(out, Diagnostic{Range: getNodeRange(doc.Tree, id), Severity: SeverityWarning, Code: "fivem-sql-unknown-table", Message: fmt.Sprintf(localization.Message(locale, "sql.unknown-table"), m[1])})
 		}
 	}
 	for _, m := range sqlColumnRE.FindAllStringSubmatch(sql, -1) {
 		table, col := strings.ToLower(m[1]), strings.ToLower(m[2])
 		schema, ok := schemas[table]
 		if ok && len(schema.columns) > 0 && !schema.columns[col] {
-			out = append(out, Diagnostic{Range: getNodeRange(doc.Tree, id), Severity: SeverityWarning, Code: "fivem-sql-unknown-column", Message: fmt.Sprintf("SQL references undeclared column %q on table %q.", m[2], m[1])})
+			out = append(out, Diagnostic{Range: getNodeRange(doc.Tree, id), Severity: SeverityWarning, Code: "fivem-sql-unknown-column", Message: fmt.Sprintf(localization.Message(locale, "sql.unknown-column"), m[2], m[1])})
 		}
 	}
 	return out

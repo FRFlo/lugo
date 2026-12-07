@@ -122,6 +122,7 @@ type WorkspaceFolder struct {
 
 // InitializeParams represents the parameters for the initialize request.
 type InitializeParams struct {
+	Locale                string                 `json:"locale,omitempty"`
 	RootURI               string                 `json:"rootUri"`
 	WorkspaceFolders      []WorkspaceFolder      `json:"workspaceFolders,omitempty"`
 	InitializationOptions *InitializationOptions `json:"initializationOptions,omitempty"`
@@ -224,6 +225,7 @@ type ExecuteCommandOptions struct {
 
 // CIConfig represents the configuration for continuous integration runs.
 type CIConfig struct {
+	Locale           string                `json:"locale,omitempty"`
 	WorkspaceFolders []string              `json:"workspaceFolders"`
 	Settings         InitializationOptions `json:"settings"`
 	CIPolicy         CIPolicy              `json:"ciPolicy,omitempty"`

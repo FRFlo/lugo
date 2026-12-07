@@ -354,7 +354,7 @@ func (s *Server) buildFiveMNUIContractDiagnostics(doc *Document) []Diagnostic {
 			for _, m := range nuiCallbackLuaRE.FindAllSubmatchIndex(src, -1) {
 				name := string(src[m[2]:m[3]])
 				if !hasNUIName(files, name, false) {
-					out = append(out, nuiDiag(src, m[2], m[3], "fivem-nui-missing-handler", fmt.Sprintf("NUI callback '%s' has no local JavaScript handler.", name)))
+					out = append(out, nuiDiag(src, m[2], m[3], "fivem-nui-missing-handler", fmt.Sprintf(s.message("nui.callback-missing"), name)))
 				}
 			}
 		}
@@ -362,7 +362,7 @@ func (s *Server) buildFiveMNUIContractDiagnostics(doc *Document) []Diagnostic {
 			for _, m := range nuiMessageRE.FindAllSubmatchIndex(src, -1) {
 				name := string(src[m[4]:m[5]])
 				if !hasNUIName(files, name, true) {
-					out = append(out, nuiDiag(src, m[4], m[5], "fivem-nui-missing-handler", fmt.Sprintf("NUI message '%s' has no local JavaScript handler.", name)))
+					out = append(out, nuiDiag(src, m[4], m[5], "fivem-nui-missing-handler", fmt.Sprintf(s.message("nui.message-missing"), name)))
 				}
 			}
 		}
@@ -375,7 +375,7 @@ func (s *Server) buildFiveMNUIContractDiagnostics(doc *Document) []Diagnostic {
 		}
 		for _, n := range f.names {
 			if !callbacks[n.name] && !messages[n.name] {
-				out = append(out, nuiDiag(f.src, n.offset, n.offset+len(n.name), "fivem-nui-unused-handler", fmt.Sprintf("NUI handler '%s' is not referenced by Lua.", n.name)))
+				out = append(out, nuiDiag(f.src, n.offset, n.offset+len(n.name), "fivem-nui-unused-handler", fmt.Sprintf(s.message("nui.unused-handler"), n.name)))
 			}
 		}
 	}

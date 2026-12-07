@@ -104,7 +104,7 @@ func (s *Server) manifestCleanupQuickFix(doc *Document, uri string, diag Diagnos
 	if string(doc.Source()[doc.Tree.Nodes[call.Left].Start:doc.Tree.Nodes[call.Left].End]) != matchingName {
 		return CodeAction{}, false
 	}
-	return CodeAction{Title: "Remove redundant manifest directive", Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: getNodeRange(doc.Tree, id), NewText: ""}}}}}, true
+	return CodeAction{Title: s.message("action.remove-manifest-directive"), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: getNodeRange(doc.Tree, id), NewText: ""}}}}}, true
 }
 
 // manifestListEntryCleanupQuickFix removes one literal element and its adjacent
@@ -158,5 +158,5 @@ func (s *Server) manifestListEntryCleanupQuickFix(doc *Document, uri string, dia
 	sl, sc := doc.Tree.Position(start)
 	el, ec := doc.Tree.Position(end)
 	rng := Range{Start: Position{Line: sl, Character: sc}, End: Position{Line: el, Character: ec}}
-	return CodeAction{Title: "Remove redundant manifest list entry", Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: rng, NewText: ""}}}}}, true
+	return CodeAction{Title: s.message("action.remove-manifest-entry"), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: rng, NewText: ""}}}}}, true
 }

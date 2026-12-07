@@ -1,9 +1,11 @@
 package lsp
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/FRFlo/lugo/ast"
+	"github.com/FRFlo/lugo/localization"
 )
 
 // fiveMNativeMetadata identifies the catalog metadata attached to an embedded native.
@@ -45,16 +47,16 @@ func fiveMNativeMetadataFor(doc *Document, defID ast.NodeID) (fiveMNativeMetadat
 	return fiveMNativeMetadata{Namespace: parts[0], Context: parts[1], Doc: luadoc}, true
 }
 
-func fiveMNativeDetail(meta fiveMNativeMetadata) string {
-	return "native " + meta.Namespace + " (" + meta.Context + ")"
+func fiveMNativeDetail(meta fiveMNativeMetadata, locale string) string {
+	return fmt.Sprintf(localization.Message(locale, "hover.native-detail"), meta.Namespace, meta.Context)
 }
 
-func fiveMNativeDocumentation(meta fiveMNativeMetadata) string {
+func fiveMNativeDocumentation(meta fiveMNativeMetadata, locale string) string {
 	if meta.Doc == nil {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("**Native** `" + meta.Namespace + "` · **" + meta.Context + "**")
+	b.WriteString(fmt.Sprintf(localization.Message(locale, "hover.native-header"), meta.Namespace, meta.Context))
 	if meta.Doc.IsDeprecated {
 		b.WriteString("\n\n**@deprecated**")
 		if meta.Doc.DeprecatedMsg != "" {

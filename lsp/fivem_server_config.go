@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/FRFlo/lugo/ast"
+	"github.com/FRFlo/lugo/localization"
 )
 
 // fiveMServerConfig is a conservative snapshot of literal startup commands.
@@ -27,6 +28,8 @@ type fiveMServerCommand struct {
 type fiveMServerConfigProblem struct {
 	Path, Message string
 	Line          int
+	MessageKey    string
+	Arguments     []any
 }
 
 func readFiveMServerConfig(path string) fiveMServerConfig {
@@ -44,18 +47,18 @@ func readFiveMServerConfig(path string) fiveMServerConfig {
 		file = filepath.Clean(file)
 		if active[file] {
 			result.Complete = false
-			result.Problems = append(result.Problems, fiveMServerConfigProblem{Path: parent, Line: parentLine, Message: "configuration include cycle: " + file})
+			result.Problems = append(result.Problems, fiveMServerConfigProblem{Path: parent, Line: parentLine, Message: fmt.Sprintf(localization.Message("en", "config.include-cycle"), file), MessageKey: "config.include-cycle", Arguments: []any{file}})
 			return
 		}
 		if len(active) >= 64 {
 			result.Complete = false
-			result.Problems = append(result.Problems, fiveMServerConfigProblem{Path: parent, Line: parentLine, Message: "configuration include depth exceeded"})
+			result.Problems = append(result.Problems, fiveMServerConfigProblem{Path: parent, Line: parentLine, Message: localization.Message("en", "config.include-depth"), MessageKey: "config.include-depth"})
 			return
 		}
 		f, err := os.Open(file)
 		if err != nil {
 			result.Complete = false
-			result.Problems = append(result.Problems, fiveMServerConfigProblem{Path: parent, Line: parentLine, Message: fmt.Sprintf("cannot read %s: %v", file, err)})
+			result.Problems = append(result.Problems, fiveMServerConfigProblem{Path: parent, Line: parentLine, Message: fmt.Sprintf(localization.Message("en", "config.read-error"), file, err), MessageKey: "config.read-error", Arguments: []any{file, err}})
 			return
 		}
 		defer f.Close()
@@ -102,7 +105,12 @@ func readFiveMServerConfig(path string) fiveMServerConfig {
 		}
 		if err := scanner.Err(); err != nil {
 			result.Complete = false
-			result.Problems = append(result.Problems, fiveMServerConfigProblem{Path: file, Line: line, Message: err.Error()})
+			problem := fiveMServerConfigProblem{Path: file, Line: line, Message: err.Error()}
+			if err == bufio.ErrTooLong {
+				problem.MessageKey = "config.line-too-long"
+				problem.Message = localization.Message("en", problem.MessageKey)
+			}
+			result.Problems = append(result.Problems, problem)
 		}
 	}
 	read(path, path, 0)
@@ -223,7 +231,11 @@ func (s *Server) publishFiveMServerConfigDiagnostics() {
 					line = 0
 				}
 				pos := Position{Line: uint32(line)}
-				current[uri] = append(current[uri], Diagnostic{Range: Range{Start: pos, End: pos}, Severity: SeverityWarning, Code: "fivem-server-config", Message: problem.Message})
+				message := problem.Message
+				if problem.MessageKey != "" {
+					message = fmt.Sprintf(s.message(problem.MessageKey), problem.Arguments...)
+				}
+				current[uri] = append(current[uri], Diagnostic{Range: Range{Start: pos, End: pos}, Severity: SeverityWarning, Code: "fivem-server-config", Message: message})
 			}
 		}
 	}
@@ -353,7 +365,7 @@ func (s *Server) fiveMEventLoadOrderDiagnostics(doc *Document) []Diagnostic {
 			}
 		}
 		if found && !uncertain {
-			diagnostics = append(diagnostics, Diagnostic{Range: getNodeRange(doc.Tree, trigger.NodeID), Severity: SeverityWarning, Code: "fivem-event-load-order", Message: "Event may run before its handlers are registered: their resources start later in the server configuration."})
+			diagnostics = append(diagnostics, Diagnostic{Range: getNodeRange(doc.Tree, trigger.NodeID), Severity: SeverityWarning, Code: "fivem-event-load-order", Message: s.message("event.load-order")})
 		}
 	}
 	return diagnostics

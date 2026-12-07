@@ -29,9 +29,9 @@ type deleteFileArgs struct {
 
 // registerFileTools exposes guarded on-disk workspace file operations.
 func (s *server) registerFileTools(m *mcp.Server) {
-	s.tool(m, &mcp.Tool{Name: "lugo_create_file", Description: "Create a new workspace file without overwriting an existing path.", InputSchema: schema(`{"type":"object","required":["path","text"],"properties":{"path":{"type":"string"},"text":{"type":"string"}}}`)}, s.createFile)
-	s.tool(m, &mcp.Tool{Name: "lugo_rename_file", Description: "Rename a workspace file when its current sourceHash matches. Returns any LSP willRename reference edits as a preview; those edits must be applied separately by the caller.", InputSchema: schema(`{"type":"object","required":["path","newPath","sourceHash"],"properties":{"path":{"type":"string"},"newPath":{"type":"string"},"sourceHash":{"type":"string"}}}`)}, s.renameFile)
-	s.tool(m, &mcp.Tool{Name: "lugo_delete_file", Description: "Delete a workspace file when its current sourceHash matches.", InputSchema: schema(`{"type":"object","required":["path","sourceHash"],"properties":{"path":{"type":"string"},"sourceHash":{"type":"string"}}}`)}, s.deleteFile)
+	s.tool(m, &mcp.Tool{Name: "lugo_create_file", Description: s.message("mcp.description.lugo_create_file"), InputSchema: schema(`{"type":"object","required":["path","text"],"properties":{"path":{"type":"string"},"text":{"type":"string"}}}`)}, s.createFile)
+	s.tool(m, &mcp.Tool{Name: "lugo_rename_file", Description: s.message("mcp.description.lugo_rename_file"), InputSchema: schema(`{"type":"object","required":["path","newPath","sourceHash"],"properties":{"path":{"type":"string"},"newPath":{"type":"string"},"sourceHash":{"type":"string"}}}`)}, s.renameFile)
+	s.tool(m, &mcp.Tool{Name: "lugo_delete_file", Description: s.message("mcp.description.lugo_delete_file"), InputSchema: schema(`{"type":"object","required":["path","sourceHash"],"properties":{"path":{"type":"string"},"sourceHash":{"type":"string"}}}`)}, s.deleteFile)
 }
 
 // fileMutationPath resolves a path against the primary root or an explicit
@@ -41,25 +41,25 @@ func (s *server) fileMutationPath(name string, roots []string, allowMissingLeaf 
 	if strings.HasPrefix(name, "@") {
 		parts := strings.SplitN(filepath.ToSlash(strings.TrimPrefix(name, "@")), "/", 2)
 		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-			return "", fmt.Errorf("declared-root path must use @folder/path")
+			return "", fmt.Errorf("%s", s.message("mcp.error.declared-root"))
 		}
 		var found bool
 		root, found = s.declaredRootForSelectorFromRoots(parts[0], roots)
 		if !found {
-			return "", fmt.Errorf("path does not name a declared workspace folder")
+			return "", fmt.Errorf("%s", s.message("mcp.error.unknown-root"))
 		}
 		rel = filepath.FromSlash(parts[1])
 	}
 	if filepath.IsAbs(rel) || strings.TrimSpace(rel) == "" {
-		return "", fmt.Errorf("path must be a non-empty workspace-relative path")
+		return "", fmt.Errorf("%s", s.message("mcp.error.path-relative"))
 	}
 	clean := filepath.Clean(rel)
 	if clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("path escapes workspace root")
+		return "", fmt.Errorf("%s", s.message("mcp.error.path-escape"))
 	}
 	resolvedRoot, err := filepath.EvalSymlinks(root)
 	if err != nil {
-		return "", fmt.Errorf("cannot resolve workspace root: %w", err)
+		return "", fmt.Errorf(s.message("mcp.error.resolve-root"), err)
 	}
 	resolvedRoot, err = filepath.Abs(resolvedRoot)
 	if err != nil {
@@ -78,12 +78,12 @@ func (s *server) fileMutationPath(name string, roots []string, allowMissingLeaf 
 			return "", statErr
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			return "", fmt.Errorf("mutation path must not contain symbolic links")
+			return "", fmt.Errorf("%s", s.message("mcp.error.mutation-symlink"))
 		}
 	}
 	relative, err := filepath.Rel(resolvedRoot, target)
 	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("path escapes workspace root")
+		return "", fmt.Errorf("%s", s.message("mcp.error.path-escape"))
 	}
 	return target, nil
 }
@@ -91,7 +91,7 @@ func (s *server) fileMutationPath(name string, roots []string, allowMissingLeaf 
 func (s *server) rejectOverlay(path string) error {
 	key := filepath.ToSlash(filepath.Clean(path))
 	if _, ok := s.overlayState().versions[key]; ok {
-		return fmt.Errorf("file has an unsaved document overlay; close it before changing the file")
+		return fmt.Errorf("%s", s.message("mcp.file.overlay"))
 	}
 	return nil
 }
@@ -102,7 +102,7 @@ func (s *server) createFile(ctx context.Context, req *mcp.CallToolRequest) (*mcp
 		return nil, err
 	}
 	if s.workspace.MaxFileSize > 0 && int64(len(a.Text)) > s.workspace.MaxFileSize {
-		return nil, fmt.Errorf("file exceeds maximum file size")
+		return nil, fmt.Errorf("%s", s.message("mcp.file.too-large"))
 	}
 	s.workspaceMu.Lock()
 	defer s.workspaceMu.Unlock()
@@ -115,22 +115,22 @@ func (s *server) createFile(ctx context.Context, req *mcp.CallToolRequest) (*mcp
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
-		return nil, fmt.Errorf("create file: %w", err)
+		return nil, fmt.Errorf(s.message("mcp.file.create"), err)
 	}
 	if _, err = f.Write([]byte(a.Text)); err != nil {
 		_ = f.Close()
 		_ = os.Remove(path)
-		return nil, fmt.Errorf("write file: %w", err)
+		return nil, fmt.Errorf(s.message("mcp.file.write"), err)
 	}
 	if err = f.Close(); err != nil {
 		_ = os.Remove(path)
-		return nil, fmt.Errorf("close file: %w", err)
+		return nil, fmt.Errorf(s.message("mcp.file.close"), err)
 	}
 	if err = s.notifyFileChange(ctx, path, 1); err != nil {
 		_ = os.Remove(path)
 		return nil, err
 	}
-	return textResult("file created"), nil
+	return textResult(s.message("mcp.file.created")), nil
 }
 
 func (s *server) renameFile(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -139,7 +139,7 @@ func (s *server) renameFile(ctx context.Context, req *mcp.CallToolRequest) (*mcp
 		return nil, err
 	}
 	if a.SourceHash == "" {
-		return nil, fmt.Errorf("sourceHash is required")
+		return nil, fmt.Errorf("%s", s.message("mcp.file.hash-required"))
 	}
 	s.workspaceMu.Lock()
 	defer s.workspaceMu.Unlock()
@@ -163,17 +163,17 @@ func (s *server) renameFile(ctx context.Context, req *mcp.CallToolRequest) (*mcp
 		return nil, err
 	}
 	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
-		return nil, fmt.Errorf("source must be a regular non-symlink file")
+		return nil, fmt.Errorf("%s", s.message("mcp.file.source-regular"))
 	}
 	data, err := os.ReadFile(oldPath)
 	if err != nil {
 		return nil, err
 	}
 	if got := sourceHash(data); got != a.SourceHash {
-		return nil, fmt.Errorf("sourceHash mismatch: current file hash is %s", got)
+		return nil, fmt.Errorf(s.message("mcp.file.hash-mismatch"), got)
 	}
 	if _, err := os.Lstat(newPath); err == nil {
-		return nil, fmt.Errorf("destination already exists")
+		return nil, fmt.Errorf("%s", s.message("mcp.file.destination-exists"))
 	} else if !os.IsNotExist(err) {
 		return nil, err
 	}
@@ -184,11 +184,11 @@ func (s *server) renameFile(ctx context.Context, req *mcp.CallToolRequest) (*mcp
 	}
 	// Link then unlink gives no-overwrite semantics on supported workspace filesystems.
 	if err := os.Link(oldPath, newPath); err != nil {
-		return nil, fmt.Errorf("rename destination unavailable: %w", err)
+		return nil, fmt.Errorf(s.message("mcp.file.rename-destination"), err)
 	}
 	if err := os.Remove(oldPath); err != nil {
 		_ = os.Remove(newPath)
-		return nil, fmt.Errorf("rename source could not be removed: %w", err)
+		return nil, fmt.Errorf(s.message("mcp.file.rename-source"), err)
 	}
 	if err := s.notifyFileChange(ctx, oldPath, 3); err != nil {
 		_ = os.Link(newPath, oldPath)
@@ -200,7 +200,7 @@ func (s *server) renameFile(ctx context.Context, req *mcp.CallToolRequest) (*mcp
 		_ = os.Remove(newPath)
 		return nil, err
 	}
-	result := map[string]any{"message": "file renamed", "referenceEditsApplied": false}
+	result := map[string]any{"message": s.message("mcp.file.renamed"), "referenceEditsApplied": false}
 	if len(willRename) > 0 {
 		result["willRenameEdit"] = json.RawMessage(willRename)
 	}
@@ -214,7 +214,7 @@ func (s *server) deleteFile(ctx context.Context, req *mcp.CallToolRequest) (*mcp
 		return nil, err
 	}
 	if a.SourceHash == "" {
-		return nil, fmt.Errorf("sourceHash is required")
+		return nil, fmt.Errorf("%s", s.message("mcp.file.hash-required"))
 	}
 	s.workspaceMu.Lock()
 	defer s.workspaceMu.Unlock()
@@ -230,14 +230,14 @@ func (s *server) deleteFile(ctx context.Context, req *mcp.CallToolRequest) (*mcp
 		return nil, err
 	}
 	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
-		return nil, fmt.Errorf("file must be a regular non-symlink file")
+		return nil, fmt.Errorf("%s", s.message("mcp.file.regular"))
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
 	if got := sourceHash(data); got != a.SourceHash {
-		return nil, fmt.Errorf("sourceHash mismatch: current file hash is %s", got)
+		return nil, fmt.Errorf(s.message("mcp.file.hash-mismatch"), got)
 	}
 	backup, err := os.CreateTemp(filepath.Dir(path), ".lugo-delete-*")
 	if err != nil {
@@ -247,7 +247,7 @@ func (s *server) deleteFile(ctx context.Context, req *mcp.CallToolRequest) (*mcp
 	_ = backup.Close()
 	_ = os.Remove(backupPath)
 	if err := os.Link(path, backupPath); err != nil {
-		return nil, fmt.Errorf("prepare delete: %w", err)
+		return nil, fmt.Errorf(s.message("mcp.file.delete"), err)
 	}
 	if err := os.Remove(path); err != nil {
 		_ = os.Remove(backupPath)
@@ -259,16 +259,16 @@ func (s *server) deleteFile(ctx context.Context, req *mcp.CallToolRequest) (*mcp
 		return nil, err
 	}
 	_ = os.Remove(backupPath)
-	return textResult("file deleted"), nil
+	return textResult(s.message("mcp.file.deleted")), nil
 }
 
 func (s *server) notifyFileChange(ctx context.Context, path string, kind int) error {
 	params, _ := json.Marshal(map[string]any{"changes": []any{map[string]any{"uri": s.workspace.MCPDocumentURI(path), "type": kind}}})
 	if err := s.workspace.MCPNotifyContext(ctx, "workspace/didChangeWatchedFiles", params); err != nil {
-		return fmt.Errorf("notify workspace file change: %w", err)
+		return fmt.Errorf(s.message("mcp.file.notify"), err)
 	}
 	if _, err := s.request(ctx, "lugo/reindex", json.RawMessage(`{}`)); err != nil {
-		return fmt.Errorf("reindex workspace: %w", err)
+		return fmt.Errorf(s.message("mcp.file.reindex"), err)
 	}
 	return nil
 }

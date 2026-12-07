@@ -91,7 +91,7 @@ func (s *server) importVSCodeSnapshot(ctx context.Context) error {
 	var dirs map[string]string
 	if raw := os.Getenv("LUGO_MCP_SYNC_DIRS"); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &dirs); err != nil {
-			return fmt.Errorf("invalid multi-root snapshot mapping: %w", err)
+			return fmt.Errorf(message("mcp.snapshot.mapping"), err)
 		}
 	}
 	if dirs == nil {
@@ -99,13 +99,13 @@ func (s *server) importVSCodeSnapshot(ctx context.Context) error {
 	}
 	primary, err := canonicalSnapshotRoot(s.root)
 	if err != nil {
-		return fmt.Errorf("resolve workspace root: %w", err)
+		return fmt.Errorf(message("mcp.snapshot.root-resolve"), err)
 	}
 	untitledOwner := primary
 	if configuredOwner := os.Getenv("LUGO_MCP_UNTITLED_ROOT"); configuredOwner != "" {
 		untitledOwner, err = canonicalSnapshotRoot(configuredOwner)
 		if err != nil {
-			return fmt.Errorf("invalid untitled workspace owner: %w", err)
+			return fmt.Errorf(message("mcp.snapshot.untitled-owner"), err)
 		}
 	}
 	// The legacy variable remains the fallback for standalone MCP clients.
@@ -121,16 +121,16 @@ func (s *server) importVSCodeSnapshot(ctx context.Context) error {
 		allowed[root] = root
 	}
 	if _, ok := allowed[untitledOwner]; !ok {
-		return fmt.Errorf("untitled workspace owner is not an explicitly declared workspace folder")
+		return fmt.Errorf("%s", message("mcp.snapshot.owner-undeclared"))
 	}
 	configured := make(map[string]struct{}, len(dirs))
 	for declared, syncDir := range dirs {
 		root, err := canonicalSnapshotRoot(declared)
 		if err != nil {
-			return fmt.Errorf("invalid snapshot root %q: %w", declared, err)
+			return fmt.Errorf(message("mcp.snapshot.root-invalid"), declared, err)
 		}
 		if _, ok := allowed[root]; !ok {
-			return fmt.Errorf("snapshot root is not an explicitly declared workspace folder")
+			return fmt.Errorf("%s", message("mcp.snapshot.root-undeclared"))
 		}
 		configured[root] = struct{}{}
 		rootState := stateForSnapshotRoot(state, root, root == primary)
@@ -182,20 +182,20 @@ func (s *server) importSnapshotRoot(ctx context.Context, root, dir string, state
 	}
 	if err == nil {
 		if err := json.Unmarshal(data, &snapshot); err != nil {
-			return fmt.Errorf("invalid snapshot JSON: %w", err)
+			return fmt.Errorf(message("mcp.snapshot.json"), err)
 		}
 		snapshotRoot, rootErr := canonicalSnapshotRoot(snapshot.Root)
 		if rootErr != nil {
-			return fmt.Errorf("invalid snapshot root: %w", rootErr)
+			return fmt.Errorf(message("mcp.snapshot.root-error"), rootErr)
 		}
 		if snapshot.Format != vscodeSnapshotFormat || snapshot.Revision == 0 || snapshotRoot != root || snapshot.Files == nil {
-			return fmt.Errorf("snapshot format, root, revision, or files is invalid")
+			return fmt.Errorf("%s", message("mcp.snapshot.format"))
 		}
 		if snapshot.Revision <= state.revision {
 			return nil
 		}
 		if len(snapshot.Files) > vscodeSnapshotFiles {
-			return fmt.Errorf("snapshot contains too many files")
+			return fmt.Errorf("%s", message("mcp.snapshot.too-many-files"))
 		}
 		for name, doc := range snapshot.Files {
 			if err := s.validateSnapshotDocAt(root, name, doc); err != nil {
@@ -204,7 +204,7 @@ func (s *server) importSnapshotRoot(ctx context.Context, root, dir string, state
 			documents[name] = doc
 		}
 		if len(snapshot.Untitled) > vscodeSnapshotFiles {
-			return fmt.Errorf("snapshot contains too many untitled documents")
+			return fmt.Errorf("%s", message("mcp.snapshot.too-many-untitled"))
 		}
 		for uri, doc := range snapshot.Untitled {
 			if err := validateUntitledSnapshotDoc(uri, doc, s.workspace.MaxFileSize); err != nil {
@@ -314,10 +314,10 @@ func snapshotDocumentKey(root, name string) string {
 func validateUntitledSnapshotDoc(uri string, doc vscodeSnapshotDoc, maxFileSize int64) error {
 	parsed, err := url.Parse(uri)
 	if err != nil || parsed.Scheme != "untitled" || (parsed.Opaque == "" && parsed.Path == "") || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || len(uri) > 4096 || strings.ContainsAny(uri, "\r\n\x00") {
-		return fmt.Errorf("snapshot contains an invalid untitled URI")
+		return fmt.Errorf("%s", message("mcp.snapshot.untitled-uri"))
 	}
 	if doc.Version < 0 || !utf8.ValidString(doc.Text) || (maxFileSize > 0 && int64(len(doc.Text)) > maxFileSize) {
-		return fmt.Errorf("untitled document has an invalid version, encoding, or size")
+		return fmt.Errorf("%s", message("mcp.snapshot.untitled-invalid"))
 	}
 	return nil
 }
@@ -328,7 +328,7 @@ func readVSCodeSnapshot(dir string) ([]byte, error) {
 		return nil, err
 	}
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm()&0022 != 0 {
-		return nil, fmt.Errorf("snapshot directory must be a private, non-symlink directory")
+		return nil, fmt.Errorf("%s", message("mcp.snapshot.directory-private"))
 	}
 	file := filepath.Join(dir, "snapshot.json")
 	info, err = os.Lstat(file)
@@ -336,7 +336,7 @@ func readVSCodeSnapshot(dir string) ([]byte, error) {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm()&0077 != 0 || info.Size() > vscodeSnapshotLimit {
-		return nil, fmt.Errorf("snapshot must be a private regular file within the size limit")
+		return nil, fmt.Errorf("%s", message("mcp.snapshot.file-private"))
 	}
 	f, err := os.Open(file)
 	if err != nil {
@@ -345,14 +345,14 @@ func readVSCodeSnapshot(dir string) ([]byte, error) {
 	defer f.Close()
 	openedInfo, err := f.Stat()
 	if err != nil || !openedInfo.Mode().IsRegular() || !os.SameFile(info, openedInfo) {
-		return nil, fmt.Errorf("snapshot file changed while opening")
+		return nil, fmt.Errorf("%s", message("mcp.snapshot.changed"))
 	}
 	data, err := io.ReadAll(io.LimitReader(f, vscodeSnapshotLimit+1))
 	if err != nil {
 		return nil, err
 	}
 	if int64(len(data)) > vscodeSnapshotLimit {
-		return nil, fmt.Errorf("snapshot exceeds size limit")
+		return nil, fmt.Errorf("%s", message("mcp.snapshot.too-large"))
 	}
 	return data, nil
 }
@@ -363,23 +363,23 @@ func (s *server) validateSnapshotDoc(name string, doc vscodeSnapshotDoc) error {
 
 func (s *server) validateSnapshotDocAt(root, name string, doc vscodeSnapshotDoc) error {
 	if name == "" || strings.Contains(name, `\`) || filepath.IsAbs(name) || filepath.ToSlash(filepath.Clean(filepath.FromSlash(name))) != name || strings.HasPrefix(name, "../") || name == ".." || !strings.HasSuffix(strings.ToLower(name), ".lua") {
-		return fmt.Errorf("snapshot contains an invalid workspace-relative Lua path")
+		return fmt.Errorf("%s", message("mcp.snapshot.path-invalid"))
 	}
 	if doc.Version < 0 || !utf8.ValidString(doc.Text) || (s.workspace.MaxFileSize > 0 && int64(len(doc.Text)) > s.workspace.MaxFileSize) {
-		return fmt.Errorf("snapshot document %q has an invalid version, encoding, or size", name)
+		return fmt.Errorf(message("mcp.snapshot.document-invalid"), name)
 	}
 	path := filepath.Join(root, filepath.FromSlash(name))
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return fmt.Errorf("snapshot document %q: %w", name, err)
+		return fmt.Errorf(message("mcp.snapshot.document-error"), name, err)
 	}
 	lexical, err := filepath.Abs(path)
 	if err != nil || filepath.Clean(lexical) != filepath.Clean(resolved) {
-		return fmt.Errorf("snapshot document %q traverses a symlink", name)
+		return fmt.Errorf(message("mcp.snapshot.document-symlink"), name)
 	}
 	info, err := os.Stat(resolved)
 	if err != nil || !info.Mode().IsRegular() {
-		return fmt.Errorf("snapshot document %q must be an existing regular file", name)
+		return fmt.Errorf(message("mcp.snapshot.document-regular"), name)
 	}
 	return nil
 }

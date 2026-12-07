@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/FRFlo/lugo/ast"
+	"github.com/FRFlo/lugo/localization"
 )
 
 type SemanticToken struct {
@@ -241,9 +242,9 @@ func (s *Server) handleHover(req Request) {
 				for _, sig := range signatures {
 					labels = append(labels, sig.Label)
 				}
-				hoverText := "```lua\n" + strings.Join(labels, "\n") + "\n```\n\nEvent: `" + trigger.Name + "`"
+				hoverText := "```lua\n" + strings.Join(labels, "\n") + "\n```\n\n" + s.message("event.label") + "`" + trigger.Name + "`"
 				if builtin, ok := lookupFiveMBuiltinEvent(trigger.Name); ok {
-					hoverText += "\n\n" + builtinEventDocumentation(builtin)
+					hoverText += "\n\n" + builtinEventDocumentation(builtin, s.locale)
 				}
 				WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: Hover{Contents: s.hoverContent(hoverText)}})
 				return
@@ -272,19 +273,19 @@ func (s *Server) handleHover(req Request) {
 											kindLabel := ""
 											switch fname {
 											case "AddEventHandler":
-												kindLabel = "handler"
+												kindLabel = s.message("event.kind.handler")
 											case "RegisterNetEvent":
-												kindLabel = "network event"
+												kindLabel = s.message("event.kind.network-event")
 											case "TriggerEvent":
-												kindLabel = "local trigger"
+												kindLabel = s.message("event.kind.local-trigger")
 											case "TriggerServerEvent":
-												kindLabel = "server trigger"
+												kindLabel = s.message("event.kind.server-trigger")
 											case "TriggerClientEvent":
-												kindLabel = "client trigger"
+												kindLabel = s.message("event.kind.client-trigger")
 											}
 											hoverText := "```lua\n" + canonicalName + " — " + kindLabel + "\n```"
 											if be, ok := lookupFiveMBuiltinEvent(canonicalName); ok {
-												hoverText += "\n\n" + builtinEventDocumentation(be)
+												hoverText += "\n\n" + builtinEventDocumentation(be, s.locale)
 											}
 											WriteMessage(s.Writer, Response{
 												RPC: "2.0",
@@ -479,7 +480,7 @@ func (s *Server) handleHover(req Request) {
 					if ctx.IsProp {
 						inferred := doc.ContextualType(ctx.IdentNodeID, offset, baseType)
 						if inferred.IsCallable() {
-							callable = buildCallableHoverText(ctx.DisplayName, inferred)
+							callable = buildCallableHoverText(ctx.DisplayName, inferred, s.locale)
 						}
 
 						typeStr := displayType(inferred.Format())
@@ -499,7 +500,7 @@ func (s *Server) handleHover(req Request) {
 
 						inferred := doc.ContextualType(ctx.IdentNodeID, offset, baseType)
 						if inferred.IsCallable() {
-							callable = buildCallableHoverText(ctx.DisplayName, inferred)
+							callable = buildCallableHoverText(ctx.DisplayName, inferred, s.locale)
 						}
 
 						typeStr := displayType(inferred.Format())
@@ -511,7 +512,7 @@ func (s *Server) handleHover(req Request) {
 					} else {
 						inferred := doc.ContextualType(ctx.IdentNodeID, offset, baseType)
 						if inferred.IsCallable() {
-							callable = buildCallableHoverText(ctx.DisplayName, inferred)
+							callable = buildCallableHoverText(ctx.DisplayName, inferred, s.locale)
 						}
 
 						typeStr := displayType(inferred.Format())
@@ -528,7 +529,7 @@ func (s *Server) handleHover(req Request) {
 
 			nativeMeta, isNative := fiveMNativeMetadataFor(ctx.TargetDoc, ctx.TargetDefID)
 			if isNative {
-				docBuilder.WriteString("**Native** `" + nativeMeta.Namespace + "` · **" + nativeMeta.Context + "**\n\n")
+				docBuilder.WriteString(fmt.Sprintf(s.message("hover.native-header"), nativeMeta.Namespace, nativeMeta.Context) + "\n\n")
 			}
 
 			if luadoc.IsDeprecated {
@@ -543,16 +544,16 @@ func (s *Server) handleHover(req Request) {
 
 			if luadoc.Description != "" {
 				if isNative {
-					nativeDoc := fiveMNativeDocumentation(nativeMeta)
-					nativeHeader := "**Native** `" + nativeMeta.Namespace + "` · **" + nativeMeta.Context + "**"
+					nativeDoc := fiveMNativeDocumentation(nativeMeta, s.locale)
+					nativeHeader := fmt.Sprintf(s.message("hover.native-header"), nativeMeta.Namespace, nativeMeta.Context)
 					docBuilder.WriteString(strings.TrimPrefix(nativeDoc, nativeHeader) + "\n\n")
 				} else {
-					docBuilder.WriteString(luadoc.Description + "\n\n")
+					docBuilder.WriteString(s.stdlibDocumentation(ctx.TargetDoc, luadoc.Description) + "\n\n")
 				}
 			}
 
 			if len(luadoc.Generics) > 0 {
-				docBuilder.WriteString("**Generics**\n\n")
+				docBuilder.WriteString(s.message("hover.generics"))
 
 				for _, g := range luadoc.Generics {
 					docBuilder.WriteString("* **`" + g.Name + "`**")
@@ -568,7 +569,7 @@ func (s *Server) handleHover(req Request) {
 			}
 
 			if len(luadoc.Params) > 0 {
-				docBuilder.WriteString("**Parameters**\n\n")
+				docBuilder.WriteString(s.message("hover.parameters"))
 
 				for _, p := range luadoc.Params {
 					docBuilder.WriteString("* **`" + p.Name + "`**")
@@ -590,7 +591,7 @@ func (s *Server) handleHover(req Request) {
 			}
 
 			if len(luadoc.Returns) > 0 {
-				docBuilder.WriteString("**Returns**\n\n")
+				docBuilder.WriteString(s.message("hover.returns"))
 
 				for _, ret := range luadoc.Returns {
 					docBuilder.WriteString("* ")
@@ -615,7 +616,7 @@ func (s *Server) handleHover(req Request) {
 			}
 
 			if len(luadoc.Fields) > 0 && matchedField == nil {
-				docBuilder.WriteString("**Fields**\n\n")
+				docBuilder.WriteString(s.message("hover.fields"))
 
 				for _, f := range luadoc.Fields {
 					docBuilder.WriteString("* **`" + f.Name + "`**")
@@ -636,7 +637,7 @@ func (s *Server) handleHover(req Request) {
 			}
 
 			if len(luadoc.Overloads) > 0 {
-				docBuilder.WriteString("**Overloads**\n\n")
+				docBuilder.WriteString(s.message("hover.overloads"))
 
 				for _, o := range luadoc.Overloads {
 					docBuilder.WriteString("```lua\n" + o + "\n```\n")
@@ -646,7 +647,7 @@ func (s *Server) handleHover(req Request) {
 			}
 
 			if len(luadoc.See) > 0 {
-				docBuilder.WriteString("**See also**\n\n")
+				docBuilder.WriteString(s.message("hover.see-also"))
 
 				for _, see := range luadoc.See {
 					docBuilder.WriteString("* `" + see + "`\n")
@@ -669,9 +670,9 @@ func (s *Server) handleHover(req Request) {
 
 			if fromFile != "" {
 				if after, ok := strings.CutPrefix(ctx.TargetURI, embeddedStdlibURIPrefix); ok {
-					hoverText += "\n\n---\n\n*Standard Library (`" + after + "`)*"
+					hoverText += fmt.Sprintf(s.message("hover.standard-library"), after)
 				} else {
-					hoverText += "\n\n---\n\n*Defined in `" + fromFile + "`*"
+					hoverText += fmt.Sprintf(s.message("hover.defined-in"), fromFile)
 				}
 			}
 		} else {
@@ -693,7 +694,7 @@ func (s *Server) handleHover(req Request) {
 
 			inferred := doc.ContextualType(ctx.IdentNodeID, offset, baseType)
 			if inferred.IsCallable() {
-				callable = buildCallableHoverText(ctx.DisplayName, inferred)
+				callable = buildCallableHoverText(ctx.DisplayName, inferred, s.locale)
 			}
 			typeStr := displayType(inferred.Format())
 
@@ -701,7 +702,7 @@ func (s *Server) handleHover(req Request) {
 				if typeStr != "any" {
 					hoverText = "```lua\n" + ctx.DisplayName + ": " + typeStr + "\n```"
 				} else {
-					hoverText = "```lua\n" + ctx.DisplayName + " (field)\n```"
+					hoverText = "```lua\n" + ctx.DisplayName + s.message("hover.field") + "\n```"
 				}
 			} else {
 				if typeStr != "any" {
@@ -719,7 +720,7 @@ func (s *Server) handleHover(req Request) {
 
 	if s.FeatureHoverEval {
 		if startOff, endOff, evalVal, ok := doc.FindEvaluableParent(offset); ok {
-			evalStr := fmt.Sprintf("\n\n---\n\n*Evaluates to:*\n```lua\n%s\n```", evalVal)
+			evalStr := fmt.Sprintf(s.message("hover.evaluates"), evalVal)
 
 			if hoverText != "" {
 				hoverText += evalStr
@@ -919,7 +920,7 @@ func (s *Server) handleCompletion(req Request) {
 				}
 				index, _ := addCompletion(name, FieldCompletion, detail, false, sortText, name, PlainTextTextFormat)
 				if builtin, ok := lookupFiveMBuiltinEvent(name); ok {
-					items[index].Documentation = new(s.completionContent(builtinEventDocumentation(builtin)))
+					items[index].Documentation = new(s.completionContent(builtinEventDocumentation(builtin, s.locale)))
 				}
 			}
 
@@ -936,7 +937,7 @@ func (s *Server) handleCompletion(req Request) {
 
 			for name, builtin := range EventsBuiltin {
 				if builtinAllowed(builtin.Subset) {
-					addEvent(name, "built-in ("+builtin.Subset+")", "0")
+					addEvent(name, fmt.Sprintf(s.message("event.kind.builtin"), builtin.Subset), "0")
 				}
 			}
 
@@ -962,17 +963,17 @@ func (s *Server) handleCompletion(req Request) {
 			eventDetail := func(ev FiveMEventInfo) string {
 				switch ev.Kind {
 				case FiveMEventAddHandler:
-					return "handler"
+					return s.message("event.kind.handler")
 				case FiveMEventRegisterNet:
-					return "network handler"
+					return s.message("event.kind.network-handler")
 				case FiveMEventTriggerLocal:
-					return "local trigger"
+					return s.message("event.kind.local-trigger")
 				case FiveMEventTriggerServer:
-					return "server trigger"
+					return s.message("event.kind.server-trigger")
 				case FiveMEventTriggerClient:
-					return "client trigger"
+					return s.message("event.kind.client-trigger")
 				default:
-					return "event"
+					return s.message("event.kind.event")
 				}
 			}
 
@@ -1106,7 +1107,7 @@ func (s *Server) handleCompletion(req Request) {
 						identName := doc.Source()[doc.Tree.Nodes[pNode.Left].Start:doc.Tree.Nodes[pNode.Left].End]
 						if bytes.Equal(identName, []byte("exports")) && doc.referenceAt(pNode.Left) == ast.InvalidNode {
 							for _, name := range s.getFiveMResourceNames() {
-								addCompletion(name, FieldCompletion, "resource", false, "1", name, PlainTextTextFormat)
+								addCompletion(name, FieldCompletion, s.message("completion.resource"), false, "1", name, PlainTextTextFormat)
 							}
 
 							// Attach Data to enable completionItem/resolve.
@@ -1231,7 +1232,7 @@ func (s *Server) handleCompletion(req Request) {
 		}
 	}
 
-	s.Log.Printf("Completion requested at offset %d. isMember=%v, recName=%s\n", offset, isMember, ast.String(recName))
+	s.Log.Printf(s.message("log.completion"), offset, isMember, ast.String(recName))
 
 	if isMember {
 		var (
@@ -1247,12 +1248,12 @@ func (s *Server) handleCompletion(req Request) {
 			for _, exp := range s.getFiveMResourceExportNames(resObj) {
 				defs, _ := s.getFiveMResourceExportDefinitions(resObj, exp)
 
-				detail := "lua export"
+				detail := s.message("completion.lua_export")
 				switch {
 				case slices.Contains(resObj.ClientExports, exp):
-					detail = "client export"
+					detail = s.message("completion.client_export")
 				case slices.Contains(resObj.ServerExports, exp):
-					detail = "server export"
+					detail = s.message("completion.server_export")
 				}
 
 				insertText := exp
@@ -1340,7 +1341,7 @@ func (s *Server) handleCompletion(req Request) {
 			} else if s.hasFiveMExportBridge(doc) && len(rootName) > 0 && bytes.Equal(rootName, []byte("exports")) && recDef == ast.InvalidNode {
 				for _, name := range s.getFiveMResourceNames() {
 					if s.isValidIdentifier(name) {
-						addCompletion(name, FieldCompletion, "resource", false, "1", name, PlainTextTextFormat)
+						addCompletion(name, FieldCompletion, s.message("completion.resource"), false, "1", name, PlainTextTextFormat)
 					}
 				}
 			}
@@ -1378,7 +1379,7 @@ func (s *Server) handleCompletion(req Request) {
 			} else if bytes.Equal(recName, []byte("exports")) {
 				for _, name := range s.getFiveMResourceNames() {
 					if s.isValidIdentifier(name) {
-						addCompletion(name, FieldCompletion, "resource", false, "1", name, PlainTextTextFormat)
+						addCompletion(name, FieldCompletion, s.message("completion.resource"), false, "1", name, PlainTextTextFormat)
 					}
 				}
 			}
@@ -1402,7 +1403,7 @@ func (s *Server) handleCompletion(req Request) {
 
 				isDep, _ := doc.HasDeprecatedTag(fd.NodeID)
 
-				addCompletion(label, kind, "field", isDep, "1", insertText, insertFormat)
+				addCompletion(label, kind, s.message("completion.field"), isDep, "1", insertText, insertFormat)
 			}
 		}
 
@@ -1633,7 +1634,7 @@ func (s *Server) handleCompletion(req Request) {
 			}
 
 			if declDoc != nil {
-				addFieldsFromTable(declDoc, recType.DeclNode, "field")
+				addFieldsFromTable(declDoc, recType.DeclNode, s.message("completion.field"))
 			}
 		}
 		for _, variant := range recType.Alternatives {
@@ -1642,7 +1643,7 @@ func (s *Server) handleCompletion(req Request) {
 				if variant.DeclURI != "" && variant.DeclURI != doc.URI {
 					declDoc = s.Documents[variant.DeclURI]
 				}
-				addFieldsFromTable(declDoc, variant.DeclNode, "possible field")
+				addFieldsFromTable(declDoc, variant.DeclNode, s.message("completion.possible_field"))
 			}
 			if variant.CustomName != "" {
 				validRecs[ast.HashBytes([]byte(luaDocGenericClassName(variant.CustomName)))] = true
@@ -1674,7 +1675,7 @@ func (s *Server) handleCompletion(req Request) {
 						indexDoc = s.Documents[indexType.DeclURI]
 					}
 					if indexDoc != nil {
-						addFieldsFromTable(indexDoc, indexType.DeclNode, "metatable field")
+						addFieldsFromTable(indexDoc, indexType.DeclNode, s.message("completion.metatable_field"))
 					}
 				}
 				metaID = indexType.MetaNode
@@ -1714,7 +1715,7 @@ func (s *Server) handleCompletion(req Request) {
 					sortGroup = "1"
 				}
 
-				addCompletion(label, kind, "field", isDep, sortGroup, insertText, insertFormat)
+				addCompletion(label, kind, s.message("completion.field"), isDep, sortGroup, insertText, insertFormat)
 
 				return true
 			}
@@ -1845,7 +1846,7 @@ func (s *Server) handleCompletion(req Request) {
 				insertText, insertFormat = buildFuncSnippet(label, doc, valID, false)
 			}
 
-			addCompletion(label, kind, "local", isDep, "0", insertText, insertFormat)
+			addCompletion(label, kind, s.message("completion.local"), isDep, "0", insertText, insertFormat)
 		}
 
 		addGlobalNameCompletion := func(sym GlobalSymbol) bool {
@@ -1871,9 +1872,9 @@ func (s *Server) handleCompletion(req Request) {
 
 					isDep, _ := symDoc.HasDeprecatedTag(sym.NodeID)
 					nativeMeta, isNative := fiveMNativeMetadataFor(symDoc, sym.NodeID)
-					detail := "global"
+					detail := s.message("completion.global")
 					if isNative {
-						detail = fiveMNativeDetail(nativeMeta)
+						detail = fiveMNativeDetail(nativeMeta, s.locale)
 					}
 
 					sortGroup := "2"
@@ -1883,7 +1884,7 @@ func (s *Server) handleCompletion(req Request) {
 
 					itemIndex, _ := addCompletion(label, kind, detail, isDep, sortGroup, insertText, insertFormat)
 					if isNative {
-						items[itemIndex].Documentation = new(s.completionContent(fiveMNativeDocumentation(nativeMeta)))
+						items[itemIndex].Documentation = new(s.completionContent(fiveMNativeDocumentation(nativeMeta, s.locale)))
 					}
 
 					return true
@@ -1908,13 +1909,13 @@ func (s *Server) handleCompletion(req Request) {
 		}
 
 		for _, kw := range luaKeywords {
-			addCompletion(kw, KeywordCompletion, "keyword", false, "3", kw, PlainTextTextFormat)
+			addCompletion(kw, KeywordCompletion, s.message("completion.keyword"), false, "3", kw, PlainTextTextFormat)
 		}
 
 		// Framework packs are opt-in metadata. Keep them out of the resolver and
 		// only offer their conservative names alongside ordinary globals.
 		for _, adapter := range adapterCompletions(s.FrameworkAdapters) {
-			addCompletion(adapter.Label, adapter.Kind, adapter.Detail, false, "2", adapter.Label, PlainTextTextFormat)
+			addCompletion(adapter.Label, adapter.Kind, s.frameworkCompletionDetail(adapter.Detail), false, "2", adapter.Label, PlainTextTextFormat)
 		}
 
 		currID := doc.Tree.NodeAt(offset)
@@ -1929,7 +1930,7 @@ func (s *Server) handleCompletion(req Request) {
 							identName := doc.Source()[doc.Tree.Nodes[pNode.Left].Start:doc.Tree.Nodes[pNode.Left].End]
 							if bytes.Equal(identName, []byte("exports")) && doc.referenceAt(pNode.Left) == ast.InvalidNode {
 								for _, name := range s.getFiveMResourceNames() {
-									addCompletion(name, FieldCompletion, "resource", false, "1", name, PlainTextTextFormat)
+									addCompletion(name, FieldCompletion, s.message("completion.resource"), false, "1", name, PlainTextTextFormat)
 								}
 							}
 						}
@@ -1982,7 +1983,7 @@ func (s *Server) handleCompletionResolve(req Request) {
 				if luadoc != nil && luadoc.Description != "" {
 					item.Documentation = &MarkupContent{
 						Kind:  "markdown",
-						Value: luadoc.Description,
+						Value: s.stdlibDocumentation(doc, luadoc.Description),
 					}
 				}
 			}
@@ -2342,9 +2343,9 @@ func (s *Server) handleSignatureHelp(req Request) {
 
 		var funcDoc *MarkupContent
 		if nativeMeta, ok := fiveMNativeMetadataFor(tDoc, def.NodeID); ok {
-			funcDoc = &MarkupContent{Kind: "markdown", Value: fiveMNativeDocumentation(nativeMeta)}
+			funcDoc = &MarkupContent{Kind: "markdown", Value: fiveMNativeDocumentation(nativeMeta, s.locale)}
 		} else if luadoc.Description != "" {
-			funcDoc = new(MarkupContent{Kind: "markdown", Value: luadoc.Description})
+			funcDoc = new(MarkupContent{Kind: "markdown", Value: s.stdlibDocumentation(tDoc, luadoc.Description)})
 		}
 
 		label := ctx.DisplayName + "(" + strings.Join(labels, ", ") + ")"
@@ -2599,13 +2600,13 @@ func signatureHelpFromMethodOverloads(server *Server, doc *Document, call ast.No
 	return signatures, selected, bestScore
 }
 
-func buildCallableHoverText(name string, inferred TypeSet) string {
+func buildCallableHoverText(name string, inferred TypeSet, locale string) string {
 	var b strings.Builder
 
 	if inferred.IsCallableProxy() {
-		b.WriteString("**FiveM callable proxy**\n\n")
+		b.WriteString(localization.Message(locale, "hover.callable-proxy"))
 	} else {
-		b.WriteString("**Callable**\n\n")
+		b.WriteString(localization.Message(locale, "hover.callable"))
 	}
 
 	b.WriteString("```lua\n")
@@ -2778,7 +2779,7 @@ func (s *Server) handleInlayHint(req Request) {
 						Position: Position{Line: sLine, Character: sCol},
 						Label:    label,
 						Kind:     ParameterHint,
-						Tooltip:  "Implicit 'self' parameter from colon syntax",
+						Tooltip:  s.message("inlay.self"),
 					})
 				}
 			}
@@ -3763,17 +3764,6 @@ func (s *Server) handleCodeLensResolve(req Request) {
 		locations = s.getReferences(ctx, false)
 	}
 
-	count := len(locations)
-
-	var title string
-
-	if count == 1 {
-		title = "1 reference"
-	} else {
-		title = fmt.Sprintf("%d references", count)
-	}
-	_ = title
-
 	// CodeLens shows reference count as informational only.
 	// Clients use standard textDocument/references for navigation.
 	codeLens.Command = nil
@@ -3810,7 +3800,7 @@ func (s *Server) handleDocumentLink(req Request) {
 			for _, entry := range res.Manifest.Entries {
 				target := s.manifestPathTarget(doc, entry)
 				if target != "" {
-					links = append(links, DocumentLink{Range: entry.ValueRange, Target: target, Tooltip: "Open " + entry.Value})
+					links = append(links, DocumentLink{Range: entry.ValueRange, Target: target, Tooltip: fmt.Sprintf(s.message("link.open"), entry.Value)})
 				}
 			}
 		}
@@ -4205,7 +4195,7 @@ func (s *Server) buildCallHierarchyItemFromDef(uri string, doc *Document, defID 
 	}
 
 	if name == "" {
-		name = "<error>"
+		name = s.message("symbol.error")
 	}
 
 	kind := SymbolKindVariable
@@ -4222,10 +4212,10 @@ func (s *Server) buildCallHierarchyItemFromDef(uri string, doc *Document, defID 
 
 	switch node.Kind {
 	case ast.KindFile:
-		name = "(main)"
+		name = s.message("symbol.main")
 		kind = SymbolKindFile
 	case ast.KindFunctionExpr:
-		name = "(anonymous function)"
+		name = s.message("symbol.anonymous")
 		kind = SymbolKindFunction
 	}
 

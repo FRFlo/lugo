@@ -32,7 +32,7 @@ func (s *Server) fiveMConvarQuickFix(doc *Document, uri string, diag Diagnostic)
 		sort.Strings(names)
 		var actions []CodeAction
 		for _, candidate := range names {
-			actions = append(actions, convarRenameAction(uri, diag, candidate))
+			actions = append(actions, convarRenameAction(s, uri, diag, candidate))
 		}
 		if action, ok := s.addConvarManifestAction(doc, diag, name); ok {
 			actions = append(actions, action)
@@ -87,7 +87,7 @@ func (s *Server) addConvarManifestAction(doc *Document, diag Diagnostic, name st
 		prefix = "\n"
 	}
 	edit := TextEdit{Range: Range{Start: position, End: position}, NewText: prefix + fmt.Sprintf("convar %q\n", name)}
-	return CodeAction{Title: fmt.Sprintf("Declare convar '%s' in fxmanifest.lua", name), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{res.ManifestURI: {edit}}}}, true
+	return CodeAction{Title: fmt.Sprintf(s.message("action.convar-declare"), name), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{res.ManifestURI: {edit}}}}, true
 }
 
 func (s *Server) convarReadAlternatives(doc *Document, uri string, diag Diagnostic, facts fiveMConvarFacts, types bool) []CodeAction {
@@ -152,7 +152,7 @@ func (s *Server) convarReadAlternatives(doc *Document, uri string, diag Diagnost
 					defaultText = fmt.Sprintf("%q", defaultText)
 				}
 				edits := []TextEdit{{Range: getNodeRange(doc.Tree, callee), NewText: api}, {Range: getNodeRange(doc.Tree, defaultArg), NewText: defaultText}}
-				out = append(out, CodeAction{Title: fmt.Sprintf("Read convar with %s() and its declared default", api), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: edits}}})
+				out = append(out, CodeAction{Title: fmt.Sprintf(s.message("action.convar-read"), api), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: edits}}})
 				break
 			}
 		}
@@ -162,7 +162,7 @@ func (s *Server) convarReadAlternatives(doc *Document, uri string, diag Diagnost
 			return nil
 		}
 		for _, value := range args {
-			out = append(out, CodeAction{Title: fmt.Sprintf("Use existing default %q", value), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: getNodeRange(doc.Tree, arg), NewText: fmt.Sprintf("%q", value)}}}}})
+			out = append(out, CodeAction{Title: fmt.Sprintf(s.message("action.convar-default"), value), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: getNodeRange(doc.Tree, arg), NewText: fmt.Sprintf("%q", value)}}}}})
 		}
 	}
 	return out
@@ -214,13 +214,13 @@ func (s *Server) convarDeclarationAlternatives(doc *Document, uri string, diag D
 		if currentType == "string" {
 			replacement = fmt.Sprintf("%q", value)
 		}
-		actions = append(actions, CodeAction{Title: fmt.Sprintf("Use existing convar value %q", value), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: getNodeRange(doc.Tree, arg), NewText: replacement}}}}})
+		actions = append(actions, CodeAction{Title: fmt.Sprintf(s.message("action.convar-value"), value), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: getNodeRange(doc.Tree, arg), NewText: replacement}}}}})
 	}
 	return actions
 }
 
-func convarRenameAction(uri string, diag Diagnostic, replacement string) CodeAction {
-	return CodeAction{Title: fmt.Sprintf("Use existing convar '%s'", replacement), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: diag.Range, NewText: fmt.Sprintf("%q", replacement)}}}}}
+func convarRenameAction(s *Server, uri string, diag Diagnostic, replacement string) CodeAction {
+	return CodeAction{Title: fmt.Sprintf(s.message("action.convar-existing"), replacement), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: diag.Range, NewText: fmt.Sprintf("%q", replacement)}}}}}
 }
 
 func containsConvarString(values []string, value string) bool {

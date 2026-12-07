@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"github.com/FRFlo/lugo/localization"
 )
 
 var contentLengthPrefix = []byte("Content-Length: ")
@@ -32,13 +34,17 @@ func nextOutgoingRequestID() uint64 {
 // ReadMessage reads a JSON-RPC message from a buffered reader.
 // It parses the Content-Length header and returns the raw message body.
 func ReadMessage(r *bufio.Reader) ([]byte, error) {
+	return readMessage(r, "")
+}
+
+func readMessage(r *bufio.Reader, locale string) ([]byte, error) {
 	var length uint64
 	var foundLength bool
 
 	for {
 		line, err := r.ReadSlice('\n')
 		if err == bufio.ErrBufferFull {
-			return nil, fmt.Errorf("header line too long")
+			return nil, fmt.Errorf("%s", localization.Message(locale, "rpc.header_too_long"))
 		}
 		if err != nil {
 			return nil, err
@@ -54,17 +60,17 @@ func ReadMessage(r *bufio.Reader) ([]byte, error) {
 		if separator >= 0 && strings.EqualFold(string(bytes.TrimSpace(line[:separator])), "Content-Length") {
 			valBytes := bytes.TrimSpace(line[separator+1:])
 			if len(valBytes) == 0 {
-				return nil, fmt.Errorf("invalid content length")
+				return nil, fmt.Errorf("%s", localization.Message(locale, "rpc.invalid_length"))
 			}
 			for _, b := range valBytes {
 				if b < '0' || b > '9' {
-					return nil, fmt.Errorf("invalid content length")
+					return nil, fmt.Errorf("%s", localization.Message(locale, "rpc.invalid_length"))
 				}
 			}
 
 			parsed, err := strconv.ParseUint(string(valBytes), 10, 64)
 			if err != nil {
-				return nil, fmt.Errorf("invalid content length: %w", err)
+				return nil, fmt.Errorf(localization.Message(locale, "rpc.invalid_length_cause"), err)
 			}
 			length = parsed
 			foundLength = true
@@ -72,11 +78,11 @@ func ReadMessage(r *bufio.Reader) ([]byte, error) {
 	}
 
 	if !foundLength || length == 0 {
-		return nil, fmt.Errorf("missing content length")
+		return nil, fmt.Errorf("%s", localization.Message(locale, "rpc.missing_length"))
 	}
 
 	if length > maxMessageSize { // 100MB hard limit
-		return nil, fmt.Errorf("message too large: %d bytes", length)
+		return nil, fmt.Errorf(localization.Message(locale, "rpc.message_too_large"), length)
 	}
 
 	content := make([]byte, length)

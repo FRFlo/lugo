@@ -12,6 +12,7 @@ import (
 
 	"github.com/FRFlo/lugo/ast"
 	"github.com/FRFlo/lugo/lexer"
+	"github.com/FRFlo/lugo/localization"
 	"github.com/FRFlo/lugo/token"
 )
 
@@ -179,7 +180,7 @@ func (s *Server) handleDebugExport(req Request) {
 			ID:  req.ID,
 			Error: ResponseError{
 				Code:    -32602,
-				Message: "invalid debug export parameters",
+				Message: s.message("debug.invalid-params"),
 			},
 		})
 		return
@@ -193,7 +194,7 @@ func (s *Server) handleDebugExport(req Request) {
 			ID:  req.ID,
 			Error: ResponseError{
 				Code:    -32603,
-				Message: "debug export failed",
+				Message: s.message("debug.failed"),
 			},
 		})
 		return
@@ -247,16 +248,16 @@ func (s *Server) buildDebugExport(params DebugExportParams) (string, error) {
 		return err
 	}
 	if _, err := writer.Write([]byte("{\n  \"metadata\": ")); err != nil {
-		return "", debugExportSizeError(s.MaxFileSize)
+		return "", debugExportSizeError(s.locale, s.MaxFileSize)
 	}
 	if err := writeIndented(metadata, "  ", "  "); err != nil {
 		if err == errDebugExportTooLarge {
-			return "", debugExportSizeError(s.MaxFileSize)
+			return "", debugExportSizeError(s.locale, s.MaxFileSize)
 		}
 		return "", err
 	}
 	if _, err := writer.Write([]byte(",\n  \"documents\": [")); err != nil {
-		return "", debugExportSizeError(s.MaxFileSize)
+		return "", debugExportSizeError(s.locale, s.MaxFileSize)
 	}
 
 	omittedSources := 0
@@ -266,24 +267,24 @@ func (s *Server) buildDebugExport(params DebugExportParams) (string, error) {
 			omittedSources++
 		}
 		if s.MaxFileSize > 0 && int64(len(source)) > s.MaxFileSize {
-			return "", fmt.Errorf("document %s exceeds MaxFileSize (%d bytes)", doc.URI, s.MaxFileSize)
+			return "", fmt.Errorf(s.message("debug.document-size"), doc.URI, s.MaxFileSize)
 		}
 		if i > 0 {
 			if _, err := writer.Write([]byte(",")); err != nil {
-				return "", debugExportSizeError(s.MaxFileSize)
+				return "", debugExportSizeError(s.locale, s.MaxFileSize)
 			}
 		}
 		if _, err := writer.Write([]byte("\n")); err != nil {
-			return "", debugExportSizeError(s.MaxFileSize)
+			return "", debugExportSizeError(s.locale, s.MaxFileSize)
 		}
 		if selected[debugExportCategoryAST] && doc.Tree != nil {
 			if debugExportDefinitelyExceedsLimit(s.MaxFileSize, output.Len(), int64(len(doc.Tree.Nodes)), 40) || debugExportASTLowerBound(doc.Tree, source, s.MaxFileSize, output.Len()) {
-				return "", debugExportSizeError(s.MaxFileSize)
+				return "", debugExportSizeError(s.locale, s.MaxFileSize)
 			}
 		}
 		if selected[debugExportCategoryTokens] || selected[debugExportCategoryIdentifiers] {
 			if _, tooLarge := debugExportTokenLowerBound(source, selected[debugExportCategoryTokens], s.MaxFileSize, output.Len()); tooLarge {
-				return "", debugExportSizeError(s.MaxFileSize)
+				return "", debugExportSizeError(s.locale, s.MaxFileSize)
 			}
 		}
 		docJSON, err := json.MarshalIndent(s.exportDebugDocument(doc, source, selected), "", "  ")
@@ -293,18 +294,18 @@ func (s *Server) buildDebugExport(params DebugExportParams) (string, error) {
 		}
 		if err != nil {
 			if err == errDebugExportTooLarge {
-				return "", debugExportSizeError(s.MaxFileSize)
+				return "", debugExportSizeError(s.locale, s.MaxFileSize)
 			}
 			return "", err
 		}
 	}
 	if len(docs) > 0 {
 		if _, err := writer.Write([]byte("\n  ")); err != nil {
-			return "", debugExportSizeError(s.MaxFileSize)
+			return "", debugExportSizeError(s.locale, s.MaxFileSize)
 		}
 	}
 	if _, err := writer.Write([]byte("]")); err != nil {
-		return "", debugExportSizeError(s.MaxFileSize)
+		return "", debugExportSizeError(s.locale, s.MaxFileSize)
 	}
 	if omittedSources > 0 {
 		RecordTelemetry(context.Background(), "lugo.debug_export.source_omitted", map[string]any{"count": omittedSources})
@@ -313,25 +314,25 @@ func (s *Server) buildDebugExport(params DebugExportParams) (string, error) {
 	if selected[debugExportCategoryGlobalIndex] {
 		globalSymbolCount, globalMinimumBytes := debugExportGlobalIndexMinimumBytes(s.GlobalIndex)
 		if debugExportDefinitelyExceedsLimit(s.MaxFileSize, output.Len()+len(",\n  \"globalIndex\": "), globalSymbolCount, 20) {
-			return "", debugExportSizeError(s.MaxFileSize)
+			return "", debugExportSizeError(s.locale, s.MaxFileSize)
 		}
 		if s.MaxFileSize > 0 && int64(output.Len()+len(",\n  \"globalIndex\": "))+globalMinimumBytes > s.MaxFileSize {
-			return "", debugExportSizeError(s.MaxFileSize)
+			return "", debugExportSizeError(s.locale, s.MaxFileSize)
 		}
 		if globalSymbolCount > 0 {
 			if _, err := writer.Write([]byte(",\n  \"globalIndex\": ")); err != nil {
-				return "", debugExportSizeError(s.MaxFileSize)
+				return "", debugExportSizeError(s.locale, s.MaxFileSize)
 			}
 			if err := writeIndented(s.exportDebugGlobalIndex(), "  ", "  "); err != nil {
 				if err == errDebugExportTooLarge {
-					return "", debugExportSizeError(s.MaxFileSize)
+					return "", debugExportSizeError(s.locale, s.MaxFileSize)
 				}
 				return "", err
 			}
 		}
 	}
 	if _, err := writer.Write([]byte("\n}")); err != nil {
-		return "", debugExportSizeError(s.MaxFileSize)
+		return "", debugExportSizeError(s.locale, s.MaxFileSize)
 	}
 	return output.String(), nil
 }
@@ -451,8 +452,8 @@ func (w debugExportLimitedWriter) Write(p []byte) (int, error) {
 	return w.buffer.Write(p)
 }
 
-func debugExportSizeError(limit int64) error {
-	return fmt.Errorf("debug export exceeds MaxFileSize (%d bytes)", limit)
+func debugExportSizeError(locale string, limit int64) error {
+	return fmt.Errorf(localization.Message(locale, "debug.export-size"), limit)
 }
 
 func normalizeDebugExportCategories(categories []string) []string {
@@ -530,7 +531,7 @@ func (s *Server) exportDebugDocument(doc *Document, source []byte, selected map[
 	if len(doc.Errors) > 0 {
 		out.Errors = make([]debugExportParseError, 0, len(doc.Errors))
 		for _, err := range doc.Errors {
-			out.Errors = append(out.Errors, debugExportParseError{Message: err.Message, Start: err.Start, End: err.End})
+			out.Errors = append(out.Errors, debugExportParseError{Message: localization.ParserMessage(s.locale, err.Message), Start: err.Start, End: err.End})
 		}
 	}
 

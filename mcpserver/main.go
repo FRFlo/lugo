@@ -22,6 +22,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/FRFlo/lugo/localization"
 	"github.com/FRFlo/lugo/lsp"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -161,7 +162,7 @@ type locatedEdit struct {
 func Run(root string) (runErr error) {
 	telemetry, telemetryErr := lsp.InitTelemetry("mcp")
 	if telemetryErr != nil {
-		log.Printf("telemetry initialization failed: %v", telemetryErr)
+		log.Printf("%s: %v", message("cli.telemetry_failed"), telemetryErr)
 	}
 	if telemetry != nil {
 		defer telemetry.Close()
@@ -173,7 +174,7 @@ func Run(root string) (runErr error) {
 		if recovered := recover(); recovered != nil {
 			lsp.CapturePanic(recovered, "lugo-mcp.main")
 			lsp.FlushTelemetry()
-			runErr = fmt.Errorf("lugo-mcp panic: %T", recovered)
+			runErr = fmt.Errorf(message("mcp.run.panic"), recovered)
 			return
 		}
 		if runErr != nil {
@@ -186,11 +187,11 @@ func Run(root string) (runErr error) {
 	lsp.RecordTelemetry(context.Background(), "lugo.mcp.lifecycle", map[string]any{"state": "started"})
 	abs, err := filepath.Abs(root)
 	if err != nil {
-		return fmt.Errorf("resolve MCP workspace: %w", err)
+		return fmt.Errorf(message("mcp.run.resolve"), err)
 	}
 	workspace, err := NewWorkspaceWithInitialOptions(abs, os.Getenv("LUGO_MCP_OPTIONS"))
 	if err != nil {
-		return fmt.Errorf("initialize MCP workspace: %w", err)
+		return fmt.Errorf(message("mcp.run.workspace"), err)
 	}
 	// NewMCPWorkspace applies standalone LSP defaults, including telemetry=true.
 	// Re-apply the MCP-specific opt-out after construction so it cannot be
@@ -201,7 +202,7 @@ func Run(root string) (runErr error) {
 
 	s, err := newServer(workspace, abs)
 	if err != nil {
-		return fmt.Errorf("initialize MCP server: %w", err)
+		return fmt.Errorf(message("mcp.run.server"), err)
 	}
 	mcpServer := mcp.NewServer(&mcp.Implementation{Name: "lugo-mcp", Version: "0.1.0"}, nil)
 	s.instrumentProtocol(mcpServer)
@@ -209,7 +210,7 @@ func Run(root string) (runErr error) {
 	s.registerResources(mcpServer)
 	s.registerPrompts(mcpServer)
 	if err := mcpServer.Run(context.Background(), &mcp.StdioTransport{}); err != nil && !errors.Is(err, io.EOF) {
-		return fmt.Errorf("run MCP transport: %w", err)
+		return fmt.Errorf(message("mcp.run.transport"), err)
 	}
 	return nil
 }
@@ -263,100 +264,100 @@ func (s *server) registerTools(m *mcp.Server) {
 		name, method, description string
 		input                     json.RawMessage
 	}{
-		{"lugo_hover", "textDocument/hover", "Get hover documentation and inferred type at a Lua position.", positionSchema},
-		{"lugo_completion", "textDocument/completion", "Get context-aware Lua and FiveM completions at a position.", positionSchema},
-		{"lugo_signature_help", "textDocument/signatureHelp", "Get function signature help at a call position.", positionSchema},
-		{"lugo_definition", "textDocument/definition", "Find the definition at a Lua position.", positionSchema},
-		{"lugo_type_definition", "textDocument/typeDefinition", "Find the type definition at a Lua position.", positionSchema},
-		{"lugo_implementation", "textDocument/implementation", "Find implementations at a Lua position.", positionSchema},
-		{"lugo_references", "textDocument/references", "Find references to the symbol at a Lua position.", positionSchema},
-		{"lugo_document_symbols", "textDocument/documentSymbol", "List symbols declared in a Lua document.", fileSchema},
-		{"lugo_workspace_symbols", "workspace/symbol", "Search symbols across the indexed workspace.", workspaceSchema},
-		{"lugo_format", "textDocument/formatting", "Format a Lua document.", fileSchema},
-		{"lugo_range_format", "textDocument/rangeFormatting", "Format a selected Lua range.", rangeSchema},
-		{"lugo_rename", "textDocument/rename", "Prepare and apply a symbol rename as a WorkspaceEdit.", renameSchema},
-		{"lugo_prepare_rename", "textDocument/prepareRename", "Check whether a symbol can be renamed and get its range.", positionSchema},
-		{"lugo_code_actions", "textDocument/codeAction", "Get safe fixes and refactoring code actions.", rangeSchema},
-		{"lugo_inlay_hints", "textDocument/inlayHint", "Get parameter names and inferred type inlay hints.", rangeSchema},
-		{"lugo_semantic_tokens", "textDocument/semanticTokens/full", "Get semantic tokens for a Lua document.", fileSchema},
-		{"lugo_folding_ranges", "textDocument/foldingRange", "Get foldable Lua and comment ranges.", fileSchema},
-		{"lugo_selection_ranges", "textDocument/selectionRange", "Get syntax-aware selection expansion ranges.", positionSchema},
-		{"lugo_code_lens", "textDocument/codeLens", "Get actionable code lenses.", fileSchema},
-		{"lugo_document_links", "textDocument/documentLink", "Get links discovered in a Lua document.", fileSchema},
-		{"lugo_prepare_call_hierarchy", "textDocument/prepareCallHierarchy", "Prepare call hierarchy items at a Lua position.", positionSchema},
+		{"lugo_hover", "textDocument/hover", s.message("mcp.description.lugo_hover"), positionSchema},
+		{"lugo_completion", "textDocument/completion", s.message("mcp.description.lugo_completion"), positionSchema},
+		{"lugo_signature_help", "textDocument/signatureHelp", s.message("mcp.description.lugo_signature_help"), positionSchema},
+		{"lugo_definition", "textDocument/definition", s.message("mcp.description.lugo_definition"), positionSchema},
+		{"lugo_type_definition", "textDocument/typeDefinition", s.message("mcp.description.lugo_type_definition"), positionSchema},
+		{"lugo_implementation", "textDocument/implementation", s.message("mcp.description.lugo_implementation"), positionSchema},
+		{"lugo_references", "textDocument/references", s.message("mcp.description.lugo_references"), positionSchema},
+		{"lugo_document_symbols", "textDocument/documentSymbol", s.message("mcp.description.lugo_document_symbols"), fileSchema},
+		{"lugo_workspace_symbols", "workspace/symbol", s.message("mcp.description.lugo_workspace_symbols"), workspaceSchema},
+		{"lugo_format", "textDocument/formatting", s.message("mcp.description.lugo_format"), fileSchema},
+		{"lugo_range_format", "textDocument/rangeFormatting", s.message("mcp.description.lugo_range_format"), rangeSchema},
+		{"lugo_rename", "textDocument/rename", s.message("mcp.description.lugo_rename"), renameSchema},
+		{"lugo_prepare_rename", "textDocument/prepareRename", s.message("mcp.description.lugo_prepare_rename"), positionSchema},
+		{"lugo_code_actions", "textDocument/codeAction", s.message("mcp.description.lugo_code_actions"), rangeSchema},
+		{"lugo_inlay_hints", "textDocument/inlayHint", s.message("mcp.description.lugo_inlay_hints"), rangeSchema},
+		{"lugo_semantic_tokens", "textDocument/semanticTokens/full", s.message("mcp.description.lugo_semantic_tokens"), fileSchema},
+		{"lugo_folding_ranges", "textDocument/foldingRange", s.message("mcp.description.lugo_folding_ranges"), fileSchema},
+		{"lugo_selection_ranges", "textDocument/selectionRange", s.message("mcp.description.lugo_selection_ranges"), positionSchema},
+		{"lugo_code_lens", "textDocument/codeLens", s.message("mcp.description.lugo_code_lens"), fileSchema},
+		{"lugo_document_links", "textDocument/documentLink", s.message("mcp.description.lugo_document_links"), fileSchema},
+		{"lugo_prepare_call_hierarchy", "textDocument/prepareCallHierarchy", s.message("mcp.description.lugo_prepare_call_hierarchy"), positionSchema},
 	} {
 		s.tool(m, &mcp.Tool{Name: capability.name, Description: capability.description, InputSchema: capability.input}, s.capability(capability.method))
 	}
 	s.tool(m, &mcp.Tool{
 		Name:         "lugo_diagnostics",
-		Description:  "Compute parser, Lua, type, and FiveM diagnostics for a workspace Lua file.",
+		Description:  s.message("mcp.description.lugo_diagnostics"),
 		InputSchema:  schema(`{"type":"object","required":["path"],"properties":{"path":{"type":"string"}}}`),
 		OutputSchema: objectOutputSchema,
 	}, s.diagnostics)
 	s.tool(m, &mcp.Tool{
 		Name:        "lugo_lsp_request_advanced",
-		Description: "Advanced escape hatch for an arbitrary supported LSP method. Prefer the dedicated lugo_* capability tools whenever available.",
+		Description: s.message("mcp.description.lugo_lsp_request_advanced"),
 		InputSchema: schema(`{"type":"object","required":["method"],"properties":{"method":{"type":"string"},"params":{"type":"object"}}}`),
 	}, s.lspRequest)
 	s.tool(m, &mcp.Tool{
 		Name:        "lugo_resolve_code_action",
-		Description: "Resolve a deferred code action and return its workspace edit without changing files.",
+		Description: s.message("mcp.description.lugo_resolve_code_action"),
 		InputSchema: schema(`{"type":"object","required":["action"],"properties":{"action":{"type":"object"}}}`),
 	}, s.resolveCodeAction)
 	s.tool(m, &mcp.Tool{
 		Name:         "lugo_workspace",
-		Description:  "Summarize indexed Lua documents and FiveM resources in the active workspace.",
+		Description:  s.message("mcp.description.lugo_workspace"),
 		InputSchema:  schema(`{"type":"object"}`),
 		OutputSchema: workspaceOutputSchema,
 	}, s.workspaceSummary)
 	s.tool(m, &mcp.Tool{
 		Name:         "lugo_symbol_context",
-		Description:  "Get the hover, definition, and references for a symbol at a position.",
+		Description:  s.message("mcp.description.lugo_symbol_context"),
 		InputSchema:  schema(`{"type":"object","required":["path","line","character"],"properties":{"path":{"type":"string"},"line":{"type":"integer","minimum":0},"character":{"type":"integer","minimum":0}}}`),
 		OutputSchema: schema(`{"type":"object"}`),
 	}, s.symbolContext)
 	s.tool(m, &mcp.Tool{
 		Name:         "lugo_workspace_status",
-		Description:  "Return a deterministic status summary of the indexed workspace.",
+		Description:  s.message("mcp.description.lugo_workspace_status"),
 		InputSchema:  schema(`{"type":"object"}`),
 		OutputSchema: schema(`{"type":"object"}`),
 	}, s.workspaceStatus)
 	s.tool(m, &mcp.Tool{
 		Name:        "lugo_fivem_resources",
-		Description: "List FiveM resources, manifests, dependencies, profiles, and exports.",
+		Description: s.message("mcp.description.lugo_fivem_resources"),
 		InputSchema: fivemListSchema,
 	}, s.fivemResources)
 	s.tool(m, &mcp.Tool{
 		Name:        "lugo_fivem_events",
-		Description: "List registered and triggered FiveM events across resources.",
+		Description: s.message("mcp.description.lugo_fivem_events"),
 		InputSchema: fivemListSchema,
 	}, s.fivemEvents)
 	s.tool(m, &mcp.Tool{
 		Name:        "lugo_fivem_exports",
-		Description: "List client and server FiveM exports across resources.",
+		Description: s.message("mcp.description.lugo_fivem_exports"),
 		InputSchema: fivemListSchema,
 	}, s.fivemExports)
 	s.tool(m, &mcp.Tool{
 		Name:         "lugo_fivem_contracts",
-		Description:  "Return deterministic, read-only FiveM event, export, NUI, convar, and manifest contracts with source locations.",
+		Description:  s.message("mcp.description.lugo_fivem_contracts"),
 		InputSchema:  schema(`{"type":"object"}`),
 		OutputSchema: schema(`{"type":"object","required":["symbols","links","manifests"],"properties":{"symbols":{"type":"array","items":{"type":"object"}},"links":{"type":"array","items":{"type":"object"}},"manifests":{"type":"array","items":{"type":"object"}}}}`),
 	}, s.fivemContracts)
 	s.tool(m, &mcp.Tool{
 		Name:         "lugo_validate_workspace_edit",
-		Description:  "Validate a proposed workspace edit without changing files. Checks workspace-relative paths, source hashes, ranges, and overlaps.",
+		Description:  s.message("mcp.description.lugo_validate_workspace_edit"),
 		InputSchema:  editSchema,
 		OutputSchema: schema(`{"type":"object","required":["valid","files","errors"]}`),
 	}, s.validateEdits)
 	s.tool(m, &mcp.Tool{
 		Name:         "lugo_preview_workspace_edit",
-		Description:  "Preview a proposed workspace edit without changing files. Returns the resulting source only when validation succeeds.",
+		Description:  s.message("mcp.description.lugo_preview_workspace_edit"),
 		InputSchema:  editSchema,
 		OutputSchema: schema(`{"type":"object","required":["valid","files","errors"]}`),
 	}, s.validateEdits)
 	s.tool(m, &mcp.Tool{
 		Name:         "lugo_reindex",
-		Description:  "Reindex the active workspace, optionally requesting specific workspace-relative paths.",
+		Description:  s.message("mcp.description.lugo_reindex"),
 		InputSchema:  schema(`{"type":"object","properties":{"paths":{"type":"array","items":{"type":"string"}}}}`),
 		OutputSchema: schema(`{"type":"object","required":["revision","sourceHash","indexedAt","paths"]}`),
 	}, s.reindex)
@@ -365,8 +366,9 @@ func (s *server) registerTools(m *mcp.Server) {
 func (s *server) registerResources(m *mcp.Server) {
 	m.AddResource(&mcp.Resource{
 		URI:         "lugo://workspace/summary",
-		Name:        "Workspace summary",
-		Description: "Current indexed Lua documents and FiveM resources.",
+		Name:        localization.Message("en", "mcp.resource.summary.name"),
+		Title:       s.message("mcp.resource.summary.name"),
+		Description: s.message("mcp.resource.summary.description"),
 		MIMEType:    "application/json",
 	}, s.resource(func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		result, err := s.summary()
@@ -381,14 +383,16 @@ func (s *server) registerResources(m *mcp.Server) {
 	}, "summary"))
 	m.AddResourceTemplate(&mcp.ResourceTemplate{
 		URITemplate: "lugo://workspace/document/{+path}",
-		Name:        "Workspace document",
-		Description: "Read a workspace-relative Lua document as text.",
+		Name:        localization.Message("en", "mcp.resource.document.name"),
+		Title:       s.message("mcp.resource.document.name"),
+		Description: s.message("mcp.resource.document.description"),
 		MIMEType:    "text/plain",
 	}, s.resource(s.documentResource, "document"))
 	m.AddResourceTemplate(&mcp.ResourceTemplate{
 		URITemplate: "lugo://workspace/resource/{name}",
-		Name:        "FiveM resource metadata",
-		Description: "Read metadata for a named FiveM resource as JSON.",
+		Name:        localization.Message("en", "mcp.resource.fivem.name"),
+		Title:       s.message("mcp.resource.fivem.name"),
+		Description: s.message("mcp.resource.fivem.description"),
 		MIMEType:    "application/json",
 	}, s.resource(s.fivemResource, "fivem"))
 }
@@ -396,11 +400,11 @@ func (s *server) registerResources(m *mcp.Server) {
 func (s *server) documentResource(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 	const prefix = "lugo://workspace/document/"
 	if !strings.HasPrefix(req.Params.URI, prefix) {
-		return nil, fmt.Errorf("invalid document resource URI")
+		return nil, fmt.Errorf("%s", s.message("mcp.resource.invalid-document"))
 	}
 	path, err := url.PathUnescape(strings.TrimPrefix(req.Params.URI, prefix))
 	if err != nil {
-		return nil, fmt.Errorf("invalid document resource URI: %w", err)
+		return nil, fmt.Errorf(s.message("mcp.resource.invalid-document-detail"), err)
 	}
 	file, err := s.readPath(path)
 	if err != nil {
@@ -416,11 +420,11 @@ func (s *server) documentResource(_ context.Context, req *mcp.ReadResourceReques
 func (s *server) fivemResource(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 	const prefix = "lugo://workspace/resource/"
 	if !strings.HasPrefix(req.Params.URI, prefix) {
-		return nil, fmt.Errorf("invalid resource URI")
+		return nil, fmt.Errorf("%s", s.message("mcp.resource.invalid"))
 	}
 	name, err := url.PathUnescape(strings.TrimPrefix(req.Params.URI, prefix))
 	if err != nil || name == "" || strings.Contains(name, "/") {
-		return nil, fmt.Errorf("invalid resource URI")
+		return nil, fmt.Errorf("%s", s.message("mcp.resource.invalid"))
 	}
 	result, err := s.summary()
 	if err != nil {
@@ -436,17 +440,17 @@ func (s *server) fivemResource(_ context.Context, req *mcp.ReadResourceRequest) 
 		}
 		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: "application/json", Text: string(data)}}}, nil
 	}
-	return nil, fmt.Errorf("FiveM resource %q not found", name)
+	return nil, fmt.Errorf(s.message("mcp.resource.not-found"), name)
 }
 
 func (s *server) registerPrompts(m *mcp.Server) {
 	m.AddPrompt(&mcp.Prompt{
 		Name:        "lugo_fivem_review",
-		Description: "Review a FiveM Lua change using Lugo diagnostics and resource metadata.",
-		Arguments:   []*mcp.PromptArgument{{Name: "path", Description: "Workspace-relative Lua file to review", Required: true}},
+		Description: s.message("mcp.description.lugo_fivem_review"),
+		Arguments:   []*mcp.PromptArgument{{Name: "path", Description: s.message("mcp.prompt.path"), Required: true}},
 	}, s.prompt(func(_ context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
 		path := req.Params.Arguments["path"]
-		return &mcp.GetPromptResult{Description: "Lugo FiveM review", Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: fmt.Sprintf("Review %s using lugo_diagnostics, lugo_hover, lugo_definition, lugo_references, and lugo_workspace. Report actionable issues and preserve existing behavior.", path)}}}}, nil
+		return &mcp.GetPromptResult{Description: s.message("mcp.prompt.title"), Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: fmt.Sprintf(s.message("mcp.prompt.review"), path)}}}}, nil
 	}))
 }
 
@@ -492,7 +496,7 @@ func (s *server) tool(m *mcp.Server, tool *mcp.Tool, handler mcp.ToolHandler) {
 		s.logBoundary(ctx, "tool", tool.Name, "start", nil)
 		defer func() {
 			if recovered := recover(); recovered != nil {
-				err = fmt.Errorf("mcp tool %s panicked", tool.Name)
+				err = fmt.Errorf(s.message("mcp.wrapper.tool-panic"), tool.Name)
 				lsp.CapturePanicContext(ctx, recovered, "lugo-mcp.tool."+tool.Name)
 			}
 			status := "ok"
@@ -506,10 +510,11 @@ func (s *server) tool(m *mcp.Server, tool *mcp.Tool, handler mcp.ToolHandler) {
 			state.requestMu.Lock()
 			defer state.requestMu.Unlock()
 			if err = s.importVSCodeSnapshot(ctx); err != nil {
-				return nil, fmt.Errorf("import VS Code snapshot: %w", err)
+				return nil, fmt.Errorf(s.message("mcp.wrapper.snapshot"), err)
 			}
 		}
-		return handler(ctx, req)
+		result, err = handler(ctx, req)
+		return result, localizeJSONTypeError(err)
 	})
 }
 
@@ -519,7 +524,7 @@ func (s *server) resource(handler mcp.ResourceHandler, kind string) mcp.Resource
 		s.logBoundary(ctx, "resource", kind, "start", nil)
 		defer func() {
 			if recovered := recover(); recovered != nil {
-				err = fmt.Errorf("mcp resource %s panicked", kind)
+				err = fmt.Errorf(s.message("mcp.wrapper.resource-panic"), kind)
 				lsp.CapturePanicContext(ctx, recovered, "lugo-mcp.resource."+kind)
 			}
 			status := "ok"
@@ -538,7 +543,7 @@ func (s *server) prompt(handler mcp.PromptHandler) mcp.PromptHandler {
 		s.logBoundary(ctx, "prompt", "lugo_fivem_review", "start", nil)
 		defer func() {
 			if recovered := recover(); recovered != nil {
-				err = fmt.Errorf("mcp prompt panicked")
+				err = fmt.Errorf("%s", s.message("mcp.wrapper.prompt-panic"))
 				lsp.CapturePanicContext(ctx, recovered, "lugo-mcp.prompt")
 			}
 			status := "ok"
@@ -589,10 +594,10 @@ func (s *server) lspRequest(ctx context.Context, req *mcp.CallToolRequest) (*mcp
 		return nil, err
 	}
 	if args.Method == "" {
-		return nil, fmt.Errorf("method is required")
+		return nil, fmt.Errorf("%s", s.message("mcp.request.method-required"))
 	}
 	if !advancedReadOnlyMethods[args.Method] {
-		return nil, fmt.Errorf("advanced request method %q is not supported; only read-only methods are allowed", args.Method)
+		return nil, fmt.Errorf(s.message("mcp.request.method-unsupported"), args.Method)
 	}
 	if err := s.validateAdvancedParams(args.Params); err != nil {
 		return nil, err
@@ -617,17 +622,17 @@ func (s *server) resolveCodeAction(ctx context.Context, req *mcp.CallToolRequest
 		return nil, err
 	}
 	if len(args.Action) == 0 || !json.Valid(args.Action) {
-		return nil, fmt.Errorf("action is required and must be a JSON object")
+		return nil, fmt.Errorf("%s", s.message("mcp.action.required"))
 	}
 	var action struct {
 		Data map[string]any `json:"data"`
 	}
 	if err := json.Unmarshal(args.Action, &action); err != nil || action.Data == nil {
-		return nil, fmt.Errorf("action has no deferred resolution data")
+		return nil, fmt.Errorf("%s", s.message("mcp.action.no-data"))
 	}
 	uri, _ := action.Data["uri"].(string)
 	if uri == "" {
-		return nil, fmt.Errorf("action data has no document URI")
+		return nil, fmt.Errorf("%s", s.message("mcp.action.no-uri"))
 	}
 	if err := s.validateAdvancedURI(uri); err != nil {
 		return nil, err
@@ -642,16 +647,16 @@ func (s *server) resolveCodeAction(ctx context.Context, req *mcp.CallToolRequest
 		return nil, err
 	}
 	if uri != s.workspace.MCPDocumentURI(resolvedPath) {
-		return nil, fmt.Errorf("action URI is not the canonical URI for a workspace document")
+		return nil, fmt.Errorf("%s", s.message("mcp.action.noncanonical"))
 	}
 	actionType, _ := action.Data["type"].(string)
 	supported := map[string]bool{"invertCondition": true, "earlyReturn": true, "optimizeTableInsert": true, "convertMethodSig": true, "mergeNestedIf": true, "splitMultiAssign": true, "swapIfElse": true, "removeParen": true, "forNumToIpairs": true, "indexToMember": true, "memberToIndex": true}
 	if !supported[actionType] {
-		return nil, fmt.Errorf("action type %q cannot be resolved", actionType)
+		return nil, fmt.Errorf(s.message("mcp.action.type"), actionType)
 	}
 	nodeID, ok := action.Data["nodeId"].(float64)
 	if !ok || nodeID < 1 || nodeID != float64(uint64(nodeID)) {
-		return nil, fmt.Errorf("action has an invalid node ID")
+		return nil, fmt.Errorf("%s", s.message("mcp.action.node"))
 	}
 	// Only resolve actions emitted by lugo_code_actions. Comparing the complete
 	// serialized action prevents callers from changing its data or supplying a
@@ -671,18 +676,18 @@ func (s *server) resolveCodeAction(ctx context.Context, req *mcp.CallToolRequest
 	issued, exists := s.issuedCodeActions[key]
 	s.codeActionsMu.Unlock()
 	if !exists || issued.uri != uri {
-		return nil, fmt.Errorf("action was not issued by lugo_code_actions or is no longer valid")
+		return nil, fmt.Errorf("%s", s.message("mcp.action.not-issued"))
 	}
 	currentSource := s.workspace.Documents[uri]
 	if currentSource == nil || sourceHash(currentSource.Source()) != issued.sourceHash {
-		return nil, fmt.Errorf("action is stale; request fresh code actions")
+		return nil, fmt.Errorf("%s", s.message("mcp.action.stale"))
 	}
 	currentOverlayVersion := 0
 	if state, ok := documentOverlayStates.Load(s); ok {
 		currentOverlayVersion = state.(*documentOverlayState).versions[filepath.ToSlash(filepath.Clean(resolvedPath))]
 	}
 	if currentOverlayVersion != issued.overlayVersion {
-		return nil, fmt.Errorf("action is stale; request fresh code actions")
+		return nil, fmt.Errorf("%s", s.message("mcp.action.stale"))
 	}
 	// For disk-backed documents, also detect edits made since indexing. The
 	// indexed AST hash above remains the binding for the action; the disk hash
@@ -690,7 +695,7 @@ func (s *server) resolveCodeAction(ctx context.Context, req *mcp.CallToolRequest
 	if currentOverlayVersion == 0 {
 		diskSource, err := os.ReadFile(resolvedPath)
 		if err != nil || sourceHash(diskSource) != issued.sourceHash {
-			return nil, fmt.Errorf("action is stale; request fresh code actions")
+			return nil, fmt.Errorf("%s", s.message("mcp.action.stale"))
 		}
 	}
 	result, err := s.request(ctx, "codeAction/resolve", args.Action)
@@ -722,7 +727,7 @@ func (s *server) capability(method string) func(context.Context, *mcp.CallToolRe
 			params["context"] = map[string]bool{"includeDeclaration": args.IncludeDeclaration}
 		case "textDocument/rename":
 			if args.NewName == "" {
-				return nil, fmt.Errorf("newName is required for rename")
+				return nil, fmt.Errorf("%s", s.message("mcp.rename.name"))
 			}
 			params["newName"] = args.NewName
 		case "textDocument/inlayHint", "textDocument/semanticTokens/range":
@@ -758,7 +763,7 @@ func (s *server) capability(method string) func(context.Context, *mcp.CallToolRe
 			uri := params["textDocument"].(map[string]string)["uri"]
 			doc := s.workspace.Documents[uri]
 			if doc == nil {
-				return nil, fmt.Errorf("document is no longer indexed")
+				return nil, fmt.Errorf("%s", s.message("mcp.document.not-indexed"))
 			}
 			hash := sourceHash(doc.Source())
 			version := 0
@@ -942,20 +947,20 @@ func (s *server) workspaceStatus(_ context.Context, _ *mcp.CallToolRequest) (*mc
 	for _, uri := range summary["documents"].([]string) {
 		parsed, err := url.Parse(uri)
 		if err != nil {
-			return nil, fmt.Errorf("invalid indexed document URI: %s", uri)
+			return nil, fmt.Errorf(s.message("mcp.document.indexed-uri"), uri)
 		}
 		if parsed.Scheme == "" {
 			// Embedded standard-library documents are represented by virtual,
 			// workspace-relative names rather than file URIs.
 			rel := filepath.Clean(uri)
 			if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-				return nil, fmt.Errorf("indexed document escapes workspace root: %s", uri)
+				return nil, fmt.Errorf(s.message("mcp.document.indexed-outside"), uri)
 			}
 			documents = append(documents, filepath.ToSlash(rel))
 			continue
 		}
 		if parsed.Scheme != "file" {
-			return nil, fmt.Errorf("invalid indexed document URI: %s", uri)
+			return nil, fmt.Errorf(s.message("mcp.document.indexed-uri"), uri)
 		}
 		path := filepath.FromSlash(parsed.Path)
 		if len(path) >= 3 && path[0] == filepath.Separator && path[2] == ':' {
@@ -963,7 +968,7 @@ func (s *server) workspaceStatus(_ context.Context, _ *mcp.CallToolRequest) (*mc
 		}
 		rel, ok := s.declaredDocumentPath(path)
 		if !ok {
-			return nil, fmt.Errorf("indexed document escapes workspace root: %s", uri)
+			return nil, fmt.Errorf(s.message("mcp.document.indexed-outside"), uri)
 		}
 		documents = append(documents, filepath.ToSlash(rel))
 	}
@@ -1075,13 +1080,13 @@ func (s *server) fivemEvents(_ context.Context, req *mcp.CallToolRequest) (*mcp.
 	start := 0
 	if args.Cursor != "" {
 		if _, err := fmt.Sscanf(args.Cursor, "%d", &start); err != nil || start < 0 {
-			return nil, fmt.Errorf("cursor must be a non-negative integer")
+			return nil, fmt.Errorf("%s", s.message("mcp.pagination.cursor"))
 		}
 	}
 	limit := len(result)
 	if args.Limit != nil {
 		if *args.Limit < 1 {
-			return nil, fmt.Errorf("limit must be at least 1")
+			return nil, fmt.Errorf("%s", s.message("mcp.pagination.limit"))
 		}
 		limit = *args.Limit
 	}
@@ -1217,13 +1222,13 @@ func marshalFivemList(items []map[string]any, args fivemArgs, compact func(map[s
 	start := 0
 	if args.Cursor != "" {
 		if _, err := fmt.Sscanf(args.Cursor, "%d", &start); err != nil || start < 0 {
-			return nil, fmt.Errorf("cursor must be a non-negative integer")
+			return nil, fmt.Errorf("%s", message("mcp.pagination.cursor"))
 		}
 	}
 	limit := len(items)
 	if args.Limit != nil {
 		if *args.Limit < 1 {
-			return nil, fmt.Errorf("limit must be at least 1")
+			return nil, fmt.Errorf("%s", message("mcp.pagination.limit"))
 		}
 		limit = *args.Limit
 	}
@@ -1500,7 +1505,7 @@ func (s *server) validateAdvancedParams(params map[string]any) error {
 					switch key {
 					case "path":
 						if _, err := s.safePath(text); err != nil {
-							return fmt.Errorf("unsafe path parameter: %w", err)
+							return fmt.Errorf(s.message("mcp.request.unsafe-path"), err)
 						}
 					case "uri":
 						if err := s.validateAdvancedURI(text); err != nil {
@@ -1527,7 +1532,7 @@ func (s *server) validateAdvancedParams(params map[string]any) error {
 func (s *server) validateAdvancedURI(value string) error {
 	parsed, err := url.Parse(value)
 	if err != nil || parsed.Scheme != "file" || parsed.Host != "" {
-		return fmt.Errorf("path-bearing URI must be a local file in the workspace")
+		return fmt.Errorf("%s", s.message("mcp.request.local-uri"))
 	}
 	path := filepath.FromSlash(parsed.Path)
 	if len(path) >= 3 && path[0] == filepath.Separator && path[2] == ':' {
@@ -1541,7 +1546,7 @@ func (s *server) validateAdvancedURI(value string) error {
 
 func (s *server) safePath(name string) (string, error) {
 	if filepath.IsAbs(name) || strings.TrimSpace(name) == "" {
-		return "", fmt.Errorf("path must be a non-empty workspace-relative path")
+		return "", fmt.Errorf("%s", s.message("mcp.error.path-relative"))
 	}
 	return s.confinedPath(filepath.Join(s.root, filepath.Clean(name)))
 }
@@ -1552,11 +1557,11 @@ func (s *server) readPath(name string) (string, error) {
 	if strings.HasPrefix(name, "@") {
 		parts := strings.SplitN(filepath.FromSlash(strings.TrimPrefix(filepath.ToSlash(name), "@")), string(filepath.Separator), 2)
 		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-			return "", fmt.Errorf("declared-root path must use @folder/path")
+			return "", fmt.Errorf("%s", s.message("mcp.error.declared-root"))
 		}
 		root, found := s.declaredRootForSelector(parts[0])
 		if !found {
-			return "", fmt.Errorf("path does not name a declared workspace folder")
+			return "", fmt.Errorf("%s", s.message("mcp.error.unknown-root"))
 		}
 		return confinedToRoot(root, filepath.Join(root, parts[1]))
 	}
@@ -1566,17 +1571,17 @@ func (s *server) readPath(name string) (string, error) {
 func confinedToRoot(root, target string) (string, error) {
 	resolvedRoot, err := filepath.EvalSymlinks(root)
 	if err != nil {
-		return "", fmt.Errorf("cannot resolve workspace root: %w", err)
+		return "", fmt.Errorf(message("mcp.error.resolve-root"), err)
 	}
 	resolved, err := filepath.EvalSymlinks(target)
 	if err != nil {
-		return "", fmt.Errorf("cannot resolve path in workspace: %w", err)
+		return "", fmt.Errorf(message("mcp.error.resolve-path"), err)
 	}
 	resolvedRoot, _ = filepath.Abs(resolvedRoot)
 	resolved, _ = filepath.Abs(resolved)
 	rel, err := filepath.Rel(resolvedRoot, resolved)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("path escapes workspace root")
+		return "", fmt.Errorf("%s", message("mcp.error.path-escape"))
 	}
 	return resolved, nil
 }
@@ -1586,23 +1591,23 @@ func confinedToRoot(root, target string) (string, error) {
 func (s *server) confinedPath(path string) (string, error) {
 	root, err := filepath.EvalSymlinks(s.root)
 	if err != nil {
-		return "", fmt.Errorf("cannot resolve workspace root: %w", err)
+		return "", fmt.Errorf(s.message("mcp.error.resolve-root"), err)
 	}
 	root, err = filepath.Abs(root)
 	if err != nil {
-		return "", fmt.Errorf("cannot resolve workspace root: %w", err)
+		return "", fmt.Errorf(s.message("mcp.error.resolve-root"), err)
 	}
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return "", fmt.Errorf("cannot resolve path in workspace: %w", err)
+		return "", fmt.Errorf(s.message("mcp.error.resolve-path"), err)
 	}
 	resolved, err = filepath.Abs(resolved)
 	if err != nil {
-		return "", fmt.Errorf("cannot resolve path in workspace: %w", err)
+		return "", fmt.Errorf(s.message("mcp.error.resolve-path"), err)
 	}
 	rel, err := filepath.Rel(root, resolved)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("path escapes workspace root")
+		return "", fmt.Errorf("%s", s.message("mcp.error.path-escape"))
 	}
 	return resolved, nil
 }
@@ -1630,7 +1635,7 @@ func (s *server) validateEdits(_ context.Context, req *mcp.CallToolRequest) (*mc
 	fileResults := result["files"].([]any)
 	errorsFound := result["errors"].([]string)
 	if len(files) == 0 {
-		errorsFound = append(errorsFound, "at least one edit is required")
+		errorsFound = append(errorsFound, s.message("mcp.edit.empty"))
 	}
 	seen := map[string]bool{}
 	for _, file := range files {
@@ -1646,7 +1651,7 @@ func (s *server) validateEdits(_ context.Context, req *mcp.CallToolRequest) (*mc
 			continue
 		}
 		if seen[path] {
-			errorsFound = append(errorsFound, fmt.Sprintf("%s: duplicate edit target", file.Path))
+			errorsFound = append(errorsFound, fmt.Sprintf(s.message("mcp.edit.duplicate"), file.Path))
 			continue
 		}
 		seen[path] = true
@@ -1655,12 +1660,12 @@ func (s *server) validateEdits(_ context.Context, req *mcp.CallToolRequest) (*mc
 		var source []byte
 		if open {
 			if file.Version == nil || *file.Version != version {
-				errorsFound = append(errorsFound, fmt.Sprintf("%s: open buffer version mismatch", file.Path))
+				errorsFound = append(errorsFound, fmt.Sprintf(s.message("mcp.edit.buffer-version"), file.Path))
 				continue
 			}
 			doc := s.workspace.Documents[s.workspace.MCPDocumentURI(path)]
 			if doc == nil || doc.Tree == nil {
-				errorsFound = append(errorsFound, fmt.Sprintf("%s: open buffer is not indexed", file.Path))
+				errorsFound = append(errorsFound, fmt.Sprintf(s.message("mcp.edit.buffer-not-indexed"), file.Path))
 				continue
 			}
 			source = doc.Source()
@@ -1671,7 +1676,7 @@ func (s *server) validateEdits(_ context.Context, req *mcp.CallToolRequest) (*mc
 				continue
 			}
 			if !info.Mode().IsRegular() {
-				errorsFound = append(errorsFound, fmt.Sprintf("%s: edit target must be a regular file", file.Path))
+				errorsFound = append(errorsFound, fmt.Sprintf(s.message("mcp.edit.regular-file"), file.Path))
 				continue
 			}
 			source, err = os.ReadFile(path)
@@ -1690,11 +1695,11 @@ func (s *server) validateEdits(_ context.Context, req *mcp.CallToolRequest) (*mc
 			expected = file.Hash
 		}
 		if expected == "" {
-			errorsFound = append(errorsFound, fmt.Sprintf("%s: source hash is required for preview", file.Path))
+			errorsFound = append(errorsFound, fmt.Sprintf(s.message("mcp.edit.preview-hash"), file.Path))
 			continue
 		}
 		if expected != hash {
-			errorsFound = append(errorsFound, fmt.Sprintf("%s: source is stale (expected hash %s, current hash %s)", file.Path, expected, hash))
+			errorsFound = append(errorsFound, fmt.Sprintf(s.message("mcp.edit.preview-stale"), file.Path, expected, hash))
 			continue
 		}
 		positions := make([]lsp.Position, 0, len(file.Edits)*2)
@@ -1703,14 +1708,14 @@ func (s *server) validateEdits(_ context.Context, req *mcp.CallToolRequest) (*mc
 		}
 		offsets, err := sourceOffsets(source, positions)
 		if err != nil {
-			errorsFound = append(errorsFound, fmt.Sprintf("%s: invalid edit range: %v", file.Path, err))
+			errorsFound = append(errorsFound, fmt.Sprintf(s.message("mcp.edit.range-invalid"), file.Path, err))
 			continue
 		}
 		located := make([]locatedEdit, 0, len(file.Edits))
 		for i, edit := range file.Edits {
 			start, end := offsets[i*2], offsets[i*2+1]
 			if end < start {
-				errorsFound = append(errorsFound, fmt.Sprintf("%s: edit range ends before it starts", file.Path))
+				errorsFound = append(errorsFound, fmt.Sprintf(s.message("mcp.edit.range-reversed"), file.Path))
 				located = nil
 				break
 			}
@@ -1727,7 +1732,7 @@ func (s *server) validateEdits(_ context.Context, req *mcp.CallToolRequest) (*mc
 		})
 		for i := 1; i < len(located); i++ {
 			if located[i].start < located[i-1].end {
-				errorsFound = append(errorsFound, fmt.Sprintf("%s: overlapping edits", file.Path))
+				errorsFound = append(errorsFound, fmt.Sprintf(s.message("mcp.edit.overlap"), file.Path))
 				located = nil
 				break
 			}
@@ -1769,7 +1774,7 @@ func sourceOffsets(source []byte, positions []lsp.Position) ([]int, error) {
 	requested := make([]requestedOffset, len(positions))
 	for i, position := range positions {
 		if int(position.Line) >= len(lineStarts) {
-			return nil, fmt.Errorf("line %d is outside source", position.Line)
+			return nil, fmt.Errorf(message("mcp.position.line"), position.Line)
 		}
 		requested[i] = requestedOffset{position: position, index: i}
 	}
@@ -1792,7 +1797,7 @@ func sourceOffsets(source []byte, positions []lsp.Position) ([]int, error) {
 		for offset < len(source) && source[offset] != '\n' && units < request.position.Character {
 			runeValue, size := utf8.DecodeRune(source[offset:])
 			if runeValue == utf8.RuneError && size == 1 {
-				return nil, fmt.Errorf("invalid UTF-8 source")
+				return nil, fmt.Errorf("%s", message("mcp.position.utf8"))
 			}
 			units++
 			if runeValue > 0xffff {
@@ -1801,7 +1806,7 @@ func sourceOffsets(source []byte, positions []lsp.Position) ([]int, error) {
 			offset += size
 		}
 		if units != request.position.Character {
-			return nil, fmt.Errorf("character %d is outside line %d", request.position.Character, request.position.Line)
+			return nil, fmt.Errorf(message("mcp.position.character"), request.position.Character, request.position.Line)
 		}
 		offsets[request.index] = offset
 	}

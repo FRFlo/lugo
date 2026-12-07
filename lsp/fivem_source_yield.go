@@ -53,7 +53,7 @@ func (s *Server) buildFiveMSourceAfterYieldDiagnostics(doc *Document) []Diagnost
 					Range:    getNodeRange(doc.Tree, refID),
 					Severity: SeverityWarning,
 					Code:     "fivem-source-after-yield",
-					Message:  "Capture 'source' in a local before Wait/await; the server event source is not reliable after yielding.",
+					Message:  s.message("source-after-yield"),
 				})
 				break
 			}

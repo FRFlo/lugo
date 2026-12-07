@@ -5,11 +5,12 @@ import (
 	"strings"
 
 	"github.com/FRFlo/lugo/ast"
+	"github.com/FRFlo/lugo/localization"
 )
 
 // fiveMPerformanceQuickFixes only edits an explicit Wait(0) argument. It does
 // not add yields to loops whose control flow has not been proven safe.
-func fiveMPerformanceQuickFixes(doc *Document, uri string, diag Diagnostic) []CodeAction {
+func fiveMPerformanceQuickFixes(doc *Document, uri string, diag Diagnostic, locale string) []CodeAction {
 	if doc == nil || doc.Tree == nil || diag.Code != "fivem-performance-wait-zero" {
 		return nil
 	}
@@ -51,7 +52,7 @@ func fiveMPerformanceQuickFixes(doc *Document, uri string, diag Diagnostic) []Co
 		}
 		for _, delay := range []string{"100", "1000"} {
 			actions = append(actions, CodeAction{
-				Title:       fmt.Sprintf("Set Wait delay to %s ms", delay),
+				Title:       fmt.Sprintf(localization.Message(locale, "action.wait-delay"), delay),
 				Kind:        "quickfix",
 				Diagnostics: []Diagnostic{diag},
 				Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{

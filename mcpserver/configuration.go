@@ -30,7 +30,7 @@ func NewWorkspaceWithInitialOptions(root, raw string) (*lsp.Server, error) {
 		decoder := json.NewDecoder(bytes.NewBufferString(raw))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&options); err != nil {
-			return nil, fmt.Errorf("invalid LUGO_MCP_OPTIONS: %w", err)
+			return nil, fmt.Errorf(message("mcp.config.options-env"), localizeJSONDecodeError(err, []byte(raw)))
 		}
 		rootAbs, err := filepath.Abs(root)
 		if err != nil {
@@ -38,12 +38,12 @@ func NewWorkspaceWithInitialOptions(root, raw string) (*lsp.Server, error) {
 		}
 		rootReal, err := filepath.EvalSymlinks(rootAbs)
 		if err != nil {
-			return nil, fmt.Errorf("resolve workspace root: %w", err)
+			return nil, fmt.Errorf(message("lsp-mcp.resolve-root"), err)
 		}
 		for i, configured := range options.LibraryPaths {
 			candidate, err := configuredLibraryDirectory(rootReal, configured)
 			if err != nil {
-				return nil, fmt.Errorf("libraryPaths[%d]: %w", i, err)
+				return nil, fmt.Errorf(message("mcp.config.library-index"), i, err)
 			}
 			options.LibraryPaths[i] = candidate
 		}
@@ -59,13 +59,13 @@ func NewWorkspaceWithInitialOptions(root, raw string) (*lsp.Server, error) {
 		decoder := json.NewDecoder(strings.NewReader(rawFolders))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&declaredFolders); err != nil {
-			return nil, fmt.Errorf("invalid LUGO_MCP_WORKSPACE_FOLDERS: %w", err)
+			return nil, fmt.Errorf(message("mcp.config.folders-env"), localizeJSONDecodeError(err, []byte(rawFolders)))
 		}
 		if declaredFolders == nil {
-			return nil, fmt.Errorf("invalid LUGO_MCP_WORKSPACE_FOLDERS: expected an array of directory paths")
+			return nil, fmt.Errorf("%s", message("mcp.config.folders-array"))
 		}
 		if err := workspace.MCPSetWorkspaceFolders(declaredFolders); err != nil {
-			return nil, fmt.Errorf("configure declared workspace folders: %w", err)
+			return nil, fmt.Errorf(message("mcp.config.folders"), err)
 		}
 	}
 	return workspace, nil
@@ -84,24 +84,24 @@ func (s *server) registerConfigurationTools(m *mcp.Server) {
 	_ = json.Unmarshal(initial, &overrides)
 	s.tool(m, &mcp.Tool{
 		Name:         "lugo_configure",
-		Description:  "Configure Lugo LSP options for this workspace. Omitted options keep their current values.",
+		Description:  s.message("mcp.description.lugo_configure"),
 		InputSchema:  schema(`{"type":"object","required":["options"],"properties":{"options":{"type":"object"}}}`),
 		OutputSchema: schema(`{"type":"object","required":["configured"],"properties":{"configured":{"type":"boolean"}}}`),
 	}, func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var args configureArgs
 		if req == nil || req.Params == nil || len(req.Params.Arguments) == 0 {
-			return nil, fmt.Errorf("options are required")
+			return nil, fmt.Errorf("%s", s.message("mcp.config.required"))
 		}
 		if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
 			return nil, err
 		}
 		if len(args.Options) == 0 || bytes.Equal(args.Options, []byte("null")) {
-			return nil, fmt.Errorf("options must be an object")
+			return nil, fmt.Errorf("%s", s.message("mcp.config.object"))
 		}
 		var update map[string]json.RawMessage
 		if err := json.Unmarshal(args.Options, &update); err != nil || update == nil {
 			if err == nil {
-				err = fmt.Errorf("options must be an object")
+				err = fmt.Errorf("%s", s.message("mcp.config.object"))
 			}
 			return nil, err
 		}
@@ -118,12 +118,12 @@ func (s *server) registerConfigurationTools(m *mcp.Server) {
 		if raw, ok := update["libraryPaths"]; ok {
 			var paths []string
 			if err := json.Unmarshal(raw, &paths); err != nil {
-				return nil, fmt.Errorf("libraryPaths: %w", err)
+				return nil, fmt.Errorf(s.message("mcp.config.libraries"), localizeJSONDecodeError(err, raw))
 			}
 			for i, path := range paths {
 				resolved, err := configuredLibraryDirectory(s.root, path)
 				if err != nil {
-					return nil, fmt.Errorf("libraryPaths[%d]: %w", i, err)
+					return nil, fmt.Errorf(s.message("mcp.config.library-index"), i, err)
 				}
 				paths[i] = resolved
 			}
@@ -137,7 +137,7 @@ func (s *server) registerConfigurationTools(m *mcp.Server) {
 		decoder := json.NewDecoder(bytes.NewReader(merged))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&options); err != nil {
-			return nil, fmt.Errorf("invalid Lugo options: %w", err)
+			return nil, fmt.Errorf(s.message("mcp.config.invalid"), localizeJSONDecodeError(err, merged))
 		}
 		if telemetryOptedOut() {
 			options.TelemetryEnabled = false
@@ -156,7 +156,7 @@ func (s *server) registerConfigurationTools(m *mcp.Server) {
 // go through safePath/destinationPath and remain workspace-confined.
 func configuredLibraryDirectory(root, configured string) (string, error) {
 	if strings.TrimSpace(configured) == "" {
-		return "", fmt.Errorf("must be a non-empty directory path")
+		return "", fmt.Errorf("%s", message("mcp.config.path-empty"))
 	}
 	path := configured
 	if !filepath.IsAbs(path) {
@@ -168,11 +168,11 @@ func configuredLibraryDirectory(root, configured string) (string, error) {
 	}
 	path, err = filepath.EvalSymlinks(path)
 	if err != nil {
-		return "", fmt.Errorf("cannot resolve configured directory: %w", err)
+		return "", fmt.Errorf(message("mcp.config.path-resolve"), err)
 	}
 	info, err := os.Stat(path)
 	if err != nil || !info.IsDir() {
-		return "", fmt.Errorf("must be an existing directory")
+		return "", fmt.Errorf("%s", message("mcp.config.path-directory"))
 	}
 	return path, nil
 }

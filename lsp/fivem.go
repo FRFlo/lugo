@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/FRFlo/lugo/ast"
+	"github.com/FRFlo/lugo/localization"
 )
 
 // Go-friendly alias for LSP URI values used across the FiveM integration.
@@ -431,282 +432,294 @@ func lookupFiveMBuiltinEvent(name string) (FiveMBuiltinEvent, bool) {
 	return event, ok
 }
 
-func builtinEventDocumentation(event FiveMBuiltinEvent) string {
+func builtinEventDocumentation(event FiveMBuiltinEvent, locale string) string {
 	profile, direction := event.metadata()
-	text := event.Description
-	if event.Payload != "" {
-		text += "\nPayload: " + event.Payload
+	key := "event.description." + event.Name
+	text := localization.Message(locale, key)
+	if text == key {
+		text = event.Description
 	}
-	return text + "\nProfile: " + profile + "\nDirection: " + direction
+	if event.Payload != "" {
+		text += "\n" + localization.Message(locale, "event.doc.payload") + event.Payload
+	}
+	switch direction {
+	case "host → resource":
+		direction = localization.Message(locale, "event.direction.host")
+	case "server → client resource":
+		direction = localization.Message(locale, "event.direction.server-client")
+	case "client → server resource":
+		direction = localization.Message(locale, "event.direction.client-server")
+	}
+	return text + "\n" + localization.Message(locale, "event.doc.profile") + profile + "\n" + localization.Message(locale, "event.doc.direction") + direction
 }
 
 var EventsBuiltin = map[string]FiveMBuiltinEvent{
 	"playerConnecting": {
 		Subset:      "SERVER",
-		Description: "Fires when a player is connecting to the server. Use this to deny or allow the connection.",
+		Description: localization.Message("en", "event.description.playerConnecting"),
 		Payload:     "(name: string, setKickReason: function, deferrals: table)",
 	},
 	"playerJoining": {
 		Subset:      "SERVER",
-		Description: "Fires when a player has successfully joined and is being assigned to a slot.",
+		Description: localization.Message("en", "event.description.playerJoining"),
 		Payload:     "(oldID: string)",
 	},
 	"playerDropped": {
 		Subset:      "SERVER",
-		Description: "Fires when a player disconnects or is dropped from the server.",
+		Description: localization.Message("en", "event.description.playerDropped"),
 		Payload:     "(reason: string, resourceName: string, dropReason: number)",
 	},
 	"entityCreating": {
 		Subset:      "SERVER",
-		Description: "Fires before an entity is created. Return false to cancel creation.",
+		Description: localization.Message("en", "event.description.entityCreating"),
 		Payload:     "(entityId: number)",
 	},
 	"entityCreated": {
 		Subset:      "SERVER",
-		Description: "Fires after an entity has been created.",
+		Description: localization.Message("en", "event.description.entityCreated"),
 		Payload:     "(entityId: number)",
 	},
 	"entityRemoved": {
 		Subset:      "SERVER",
-		Description: "Fires when an entity is removed from the world.",
+		Description: localization.Message("en", "event.description.entityRemoved"),
 		Payload:     "(entityId: number)",
 	},
 	"weaponDamageEvent": {
 		Subset:      "SERVER",
-		Description: "Fires when a weapon damage is dealt. Can be used to modify damage or cancel.",
+		Description: localization.Message("en", "event.description.weaponDamageEvent"),
 		Payload:     "(sender: number, data: table)",
 	},
 	"onResourceStarting": {
 		Subset:      "SHARED",
-		Description: "Fires before a resource starts. Return false to prevent starting.",
+		Description: localization.Message("en", "event.description.onResourceStarting"),
 		Payload:     "(resourceName: string)",
 	},
 	"onResourceStart": {
 		Subset:      "SHARED",
-		Description: "Fires when a resource starts.",
+		Description: localization.Message("en", "event.description.onResourceStart"),
 		Payload:     "(resourceName: string)",
 	},
 	"onResourceStop": {
 		Subset:      "SHARED",
-		Description: "Fires when a resource stops.",
+		Description: localization.Message("en", "event.description.onResourceStop"),
 		Payload:     "(resourceName: string)",
 	},
 	"playerSpawned": {
 		Subset:      "SHARED",
-		Description: "Fires when a player spawns in the world.",
+		Description: localization.Message("en", "event.description.playerSpawned"),
 		Payload:     "(spawnData: table)",
 	},
 	"characterUnloaded": {
 		Subset:      "SHARED",
-		Description: "Fires when a character's data is unloaded.",
+		Description: localization.Message("en", "event.description.characterUnloaded"),
 		Payload:     "(characterId: number)",
 	},
 	"gameEventTriggered": {
 		Subset:      "CLIENT",
-		Description: "Fires when a game event is triggered by the engine.",
+		Description: localization.Message("en", "event.description.gameEventTriggered"),
 		Payload:     "(eventName: string, eventPayload: table)",
 	},
 	"entityDamaged": {
 		Subset:      "CLIENT",
-		Description: "Fires when an entity takes damage.",
+		Description: localization.Message("en", "event.description.entityDamaged"),
 		Payload:     "(entityId: number, damage: number, initiator: number)",
 	},
 	"sessionInitialized": {
 		Subset:      "SHARED",
-		Description: "Fires when the game session is fully initialized.",
+		Description: localization.Message("en", "event.description.sessionInitialized"),
 		Payload:     "()",
 	},
 	"playerEnteredScope": {
 		Subset:      "SERVER",
-		Description: "Fires when a player enters another player's scope.",
+		Description: localization.Message("en", "event.description.playerEnteredScope"),
 		Payload:     "(data: table)",
 	},
 	"playerLeftScope": {
 		Subset:      "SERVER",
-		Description: "Fires when a player leaves another player's scope.",
+		Description: localization.Message("en", "event.description.playerLeftScope"),
 		Payload:     "(data: table)",
 	},
 	"populationPedCreating": {
 		Subset:      "CLIENT",
-		Description: "Fires before a population ped is created.",
+		Description: localization.Message("en", "event.description.populationPedCreating"),
 		Payload:     "(handle: number)",
 	},
 	"onClientResourceStart": {
 		Subset:      "SHARED",
-		Description: "Fires when a resource starts; delivered on both client and server.",
+		Description: localization.Message("en", "event.description.onClientResourceStart"),
 		Payload:     "(resourceName: string)",
 	},
 	"onClientResourceStop": {
 		Subset:      "SHARED",
-		Description: "Fires when a resource stops; delivered on both client and server.",
+		Description: localization.Message("en", "event.description.onClientResourceStop"),
 		Payload:     "(resourceName: string)",
 	},
 	"onServerResourceStart": {
 		Subset:      "SHARED",
-		Description: "Fires when a resource starts; delivered on both client and server.",
+		Description: localization.Message("en", "event.description.onServerResourceStart"),
 		Payload:     "(resourceName: string)",
 	},
 	"onServerResourceStop": {
 		Subset:      "SHARED",
-		Description: "Fires when a resource stops; delivered on both client and server.",
+		Description: localization.Message("en", "event.description.onServerResourceStop"),
 		Payload:     "(resourceName: string)",
 	},
 	"chatMessage": {
 		Subset:      "SERVER",
-		Description: "Fires when a chat message is received.",
+		Description: localization.Message("en", "event.description.chatMessage"),
 		Payload:     "(source: number, name: string, message: string)",
 	},
 	"rconCommand": {
 		Subset:      "SERVER",
-		Description: "Fires when an RCON command is executed.",
+		Description: localization.Message("en", "event.description.rconCommand"),
 		Payload:     "(commandName: string, args: table)",
 	},
 	"serverEntityCreated": {
 		Subset:      "SERVER",
-		Description: "Fires when a server-managed, non-networked entity is created.",
+		Description: localization.Message("en", "event.description.serverEntityCreated"),
 		Payload:     "(handle: number)",
 	},
 	"onPlayerBucketChange": {
 		Subset:      "SERVER",
-		Description: "Fires when a player's routing bucket changes.",
+		Description: localization.Message("en", "event.description.onPlayerBucketChange"),
 		Payload:     "(player: string, bucket: number, oldBucket: number)",
 	},
 	"onEntityBucketChange": {
 		Subset:      "SERVER",
-		Description: "Fires when an entity's routing bucket changes.",
+		Description: localization.Message("en", "event.description.onEntityBucketChange"),
 		Payload:     "(entity: string, bucket: number, oldBucket: number)",
 	},
 	"removeAllWeaponsEvent": {
 		Subset:      "SERVER",
-		Description: "Fires when all weapons are removed from a ped.",
+		Description: localization.Message("en", "event.description.removeAllWeaponsEvent"),
 		Payload:     "(sender: number, data: table)",
 	},
 	"startProjectileEvent": {
 		Subset:      "SERVER",
-		Description: "Fires when a projectile is fired.",
+		Description: localization.Message("en", "event.description.startProjectileEvent"),
 		Payload:     "(sender: number, data: table)",
 	},
 	"ptFxEvent": {
 		Subset:      "SERVER",
-		Description: "Fires when a particle-effects network event occurs.",
+		Description: localization.Message("en", "event.description.ptFxEvent"),
 		Payload:     "(sender: number, data: table)",
 	},
 	"givePedScriptedTaskEvent": {
 		Subset:      "SERVER",
-		Description: "Fires when a scripted task is given to a ped.",
+		Description: localization.Message("en", "event.description.givePedScriptedTaskEvent"),
 		Payload:     "(sender: number, data: table)",
 	},
 	"onResourceListRefresh": {
 		Subset:      "SERVER",
-		Description: "Fires when the server resource list is refreshed.",
+		Description: localization.Message("en", "event.description.onResourceListRefresh"),
 		Payload:     "()",
 	},
 	"mumbleConnected": {
 		Subset:      "CLIENT",
-		Description: "Fires when the Mumble voice client connects.",
+		Description: localization.Message("en", "event.description.mumbleConnected"),
 		Payload:     "(address: string, reconnecting: boolean)",
 	},
 	"mumbleDisconnected": {
 		Subset:      "CLIENT",
-		Description: "Fires when the Mumble voice client disconnects.",
+		Description: localization.Message("en", "event.description.mumbleDisconnected"),
 		Payload:     "(address: string)",
 	},
 	"onPlayerDropped": {
 		Subset:      "CLIENT",
-		Description: "Fires when a remote player is removed from the local player's scope.",
+		Description: localization.Message("en", "event.description.onPlayerDropped"),
 	},
 	"__cfx_internal:commandFallback": {
 		Subset:      "SERVER",
-		Description: "Internal local event for commands without a registered handler.",
+		Description: localization.Message("en", "event.description.__cfx_internal:commandFallback"),
 		Payload:     "(command: string)",
 	},
 	"__cfx_internal:httpResponse": {
 		Subset:      "SHARED",
-		Description: "Internal local event used to deliver an HTTP request response.",
+		Description: localization.Message("en", "event.description.__cfx_internal:httpResponse"),
 	},
 	"__cfx_internal:serverPrint": {
 		Subset:         "CLIENT",
 		Direction:      "server → client resource",
-		Description:    "Internal network event that relays server console output to clients.",
+		Description:    localization.Message("en", "event.description.__cfx_internal:serverPrint"),
 		Payload:        "(message: string)",
 		NetworkBuiltin: true,
 	},
 	"disconnecting": {
 		Subset:      "CLIENT",
-		Description: "Fires on the client when it is about to disconnect from the server.",
+		Description: localization.Message("en", "event.description.disconnecting"),
 	},
 	"chat:addMessage": {
 		Subset:         "CLIENT",
 		Direction:      "server → client resource",
-		Description:    "Adds a message to the bundled chat resource.",
+		Description:    localization.Message("en", "event.description.chat:addMessage"),
 		Payload:        "(message: table)",
 		NetworkBuiltin: true,
 	},
 	"chat:addSuggestion": {
 		Subset:         "CLIENT",
 		Direction:      "server → client resource",
-		Description:    "Adds a command suggestion to the bundled chat resource.",
+		Description:    localization.Message("en", "event.description.chat:addSuggestion"),
 		Payload:        "(name: string, help: string, params: table)",
 		NetworkBuiltin: true,
 	},
 	"chat:addSuggestions": {
 		Subset:         "CLIENT",
 		Direction:      "server → client resource",
-		Description:    "Adds command suggestions to the bundled chat resource.",
+		Description:    localization.Message("en", "event.description.chat:addSuggestions"),
 		Payload:        "(suggestions: table)",
 		NetworkBuiltin: true,
 	},
 	"chat:removeSuggestion": {
 		Subset:         "CLIENT",
 		Direction:      "server → client resource",
-		Description:    "Removes a command suggestion from the bundled chat resource.",
+		Description:    localization.Message("en", "event.description.chat:removeSuggestion"),
 		Payload:        "(name: string)",
 		NetworkBuiltin: true,
 	},
 	"chat:addMode": {
 		Subset:         "CLIENT",
 		Direction:      "server → client resource",
-		Description:    "Adds a chat mode to the bundled chat resource.",
+		Description:    localization.Message("en", "event.description.chat:addMode"),
 		Payload:        "(mode: table)",
 		NetworkBuiltin: true,
 	},
 	"chat:removeMode": {
 		Subset:         "CLIENT",
 		Direction:      "server → client resource",
-		Description:    "Removes a chat mode from the bundled chat resource.",
+		Description:    localization.Message("en", "event.description.chat:removeMode"),
 		Payload:        "(mode: string)",
 		NetworkBuiltin: true,
 	},
 	"chat:addTemplate": {
 		Subset:         "CLIENT",
 		Direction:      "server → client resource",
-		Description:    "Adds a message template to the bundled chat resource.",
+		Description:    localization.Message("en", "event.description.chat:addTemplate"),
 		Payload:        "(id: string, html: string)",
 		NetworkBuiltin: true,
 	},
 	"chat:clear": {
 		Subset:         "CLIENT",
 		Direction:      "server → client resource",
-		Description:    "Clears the bundled chat display.",
+		Description:    localization.Message("en", "event.description.chat:clear"),
 		NetworkBuiltin: true,
 	},
 	"chat:init": {
 		Subset:         "SERVER",
 		Direction:      "client → server resource",
-		Description:    "Requests chat configuration from the bundled chat server resource.",
+		Description:    localization.Message("en", "event.description.chat:init"),
 		NetworkBuiltin: true,
 	},
 	"_chat:messageEntered": {
 		Subset:         "SERVER",
 		Direction:      "client → server resource",
-		Description:    "Fires on the server when a player submits a chat message.",
+		Description:    localization.Message("en", "event.description._chat:messageEntered"),
 		Payload:        "(author: string, color: table, message: string)",
 		NetworkBuiltin: true,
 	},
 	"sessionHostResult": {
 		Subset:         "CLIENT",
 		Direction:      "server → client resource",
-		Description:    "Internal network event reporting a session-hosting result.",
+		Description:    localization.Message("en", "event.description.sessionHostResult"),
 		Payload:        "(status: string)",
 		NetworkBuiltin: true,
 	},
@@ -1266,7 +1279,7 @@ func (s *Server) buildFiveMManifestDiagnostics(doc *Document) []Diagnostic {
 			Range:    entry.Range,
 			Severity: SeverityWarning,
 			Code:     "fivem-manifest-reserved-directive",
-			Message:  fmt.Sprintf("Manifest directive '%s' is reserved by the loader and cannot be authored manually.", name),
+			Message:  fmt.Sprintf(s.message("manifest.reserved"), name),
 		})
 	}
 
@@ -1296,7 +1309,7 @@ func (s *Server) buildFiveMManifestDiagnostics(doc *Document) []Diagnostic {
 				Range:    getNodeRange(doc.Tree, stmtID),
 				Severity: SeverityWarning,
 				Code:     "fivem-manifest-invalid-construct",
-				Message:  "Invalid manifest construct. Manifest files only support top-level directive calls.",
+				Message:  s.message("manifest.invalid-top-level"),
 			})
 
 			continue
@@ -1308,7 +1321,7 @@ func (s *Server) buildFiveMManifestDiagnostics(doc *Document) []Diagnostic {
 				Range:    getNodeRange(doc.Tree, stmtID),
 				Severity: SeverityWarning,
 				Code:     "fivem-manifest-invalid-construct",
-				Message:  "Invalid manifest construct. Manifest directives must be authored as direct top-level calls.",
+				Message:  s.message("manifest.invalid-direct-call"),
 			})
 
 			continue
@@ -1323,7 +1336,7 @@ func (s *Server) buildFiveMManifestDiagnostics(doc *Document) []Diagnostic {
 				Range:    getNodeRange(doc.Tree, stmtID),
 				Severity: SeverityWarning,
 				Code:     "fivem-manifest-unknown-directive",
-				Message:  fmt.Sprintf("Unknown manifest directive '%s'. Manifest directives should use lowercase identifiers; runtime APIs are unavailable in manifest files.", rawName),
+				Message:  fmt.Sprintf(s.message("manifest.unknown"), rawName),
 			})
 		}
 
@@ -1336,7 +1349,7 @@ func (s *Server) buildFiveMManifestDiagnostics(doc *Document) []Diagnostic {
 							Range:    entry.ValueRange,
 							Severity: SeverityWarning,
 							Code:     "fivem-manifest-invalid-include",
-							Message:  fmt.Sprintf("Invalid cross-resource include %q. Use @resource/path.", entry.Value),
+							Message:  fmt.Sprintf(s.message("manifest.cross-resource"), entry.Value),
 						})
 					}
 				}

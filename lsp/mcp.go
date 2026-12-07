@@ -30,17 +30,18 @@ func NewMCPWorkspace(root string) (*Server, error) {
 func NewMCPWorkspaceWithOptions(root string, options InitializationOptions) (*Server, error) {
 	abs, err := filepath.Abs(root)
 	if err != nil {
-		return nil, fmt.Errorf("resolve workspace root: %w", err)
+		return nil, fmt.Errorf(mcpMessage("lsp-mcp.resolve-root"), err)
 	}
 	info, err := os.Stat(abs)
 	if err != nil {
-		return nil, fmt.Errorf("stat workspace root: %w", err)
+		return nil, fmt.Errorf(mcpMessage("lsp-mcp.stat-root"), err)
 	}
 	if !info.IsDir() {
-		return nil, fmt.Errorf("workspace root is not a directory: %s", abs)
+		return nil, fmt.Errorf(mcpMessage("lsp-mcp.not-directory"), abs)
 	}
 
 	s := NewServer("mcp")
+	s.locale = os.Getenv("LUGO_MCP_LOCALE")
 	s.mcpWorkspace = true
 	s.Reader = bufio.NewReader(strings.NewReader(""))
 	s.Writer = io.Discard
@@ -68,13 +69,13 @@ func (s *Server) MCPDocumentURI(path string) string {
 // folders in a VS Code workspace); this method never discovers sibling roots.
 func (s *Server) MCPSetWorkspaceFolders(folders []string) error {
 	if s == nil || !s.mcpWorkspace {
-		return fmt.Errorf("not an MCP workspace")
+		return fmt.Errorf("%s", mcpMessage("lsp-mcp.not-workspace"))
 	}
 	s.mcpMu.Lock()
 	defer s.mcpMu.Unlock()
 	primary, err := filepath.EvalSymlinks(s.uriToPath(s.RootURI))
 	if err != nil {
-		return fmt.Errorf("resolve primary workspace root: %w", err)
+		return fmt.Errorf(s.message("lsp-mcp.primary-root"), err)
 	}
 	primary, err = filepath.Abs(primary)
 	if err != nil {
@@ -84,19 +85,19 @@ func (s *Server) MCPSetWorkspaceFolders(folders []string) error {
 	seen := map[string]struct{}{strings.ToLower(primary): {}}
 	for i, folder := range folders {
 		if strings.TrimSpace(folder) == "" {
-			return fmt.Errorf("workspace folder %d is empty", i)
+			return fmt.Errorf(s.message("lsp-mcp.folder-empty"), i)
 		}
 		path, err := filepath.Abs(folder)
 		if err != nil {
-			return fmt.Errorf("resolve workspace folder %d: %w", i, err)
+			return fmt.Errorf(s.message("lsp-mcp.folder-resolve"), i, err)
 		}
 		path, err = filepath.EvalSymlinks(path)
 		if err != nil {
-			return fmt.Errorf("resolve workspace folder %d: %w", i, err)
+			return fmt.Errorf(s.message("lsp-mcp.folder-resolve"), i, err)
 		}
 		info, err := os.Stat(path)
 		if err != nil || !info.IsDir() {
-			return fmt.Errorf("workspace folder %d is not a directory", i)
+			return fmt.Errorf(s.message("lsp-mcp.folder-not-directory"), i)
 		}
 		key := strings.ToLower(path)
 		if _, exists := seen[key]; exists {
@@ -171,7 +172,7 @@ func (s *Server) MCPConfiguration() InitializationOptions {
 // workspace handler without assigning a JSON-RPC ID or waiting for a reply.
 func (s *Server) MCPNotifyContext(ctx context.Context, method string, params json.RawMessage) (resultErr error) {
 	if s == nil {
-		return fmt.Errorf("nil LSP workspace")
+		return fmt.Errorf("%s", mcpMessage("lsp-mcp.nil-workspace"))
 	}
 	if params == nil {
 		params = json.RawMessage(`{}`)
@@ -316,7 +317,7 @@ func (s *Server) MCPDiagnostics(uri string) (json.RawMessage, error) {
 	defer s.mcpMu.Unlock()
 
 	if _, ok := s.Documents[uri]; !ok {
-		return nil, fmt.Errorf("document is not indexed: %s", uri)
+		return nil, fmt.Errorf(s.message("lsp-mcp.document-not-indexed"), uri)
 	}
 	var output bytes.Buffer
 	oldWriter := s.Writer
@@ -327,12 +328,12 @@ func (s *Server) MCPDiagnostics(uri string) (json.RawMessage, error) {
 
 	reader := bufio.NewReader(bytes.NewReader(output.Bytes()))
 	for {
-		message, err := ReadMessage(reader)
+		message, err := readMessage(reader, s.locale)
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("read diagnostics: %w", err)
+			return nil, fmt.Errorf(s.message("lsp-mcp.read-diagnostics"), err)
 		}
 		var envelope struct {
 			Method string          `json:"method"`
@@ -362,7 +363,7 @@ func (s *Server) MCPRequestContext(ctx context.Context, method string, params js
 	defer s.mcpMu.Unlock()
 
 	if s == nil {
-		return nil, fmt.Errorf("nil LSP workspace")
+		return nil, fmt.Errorf("%s", mcpMessage("lsp-mcp.nil-workspace"))
 	}
 	if params == nil {
 		params = json.RawMessage(`{}`)
@@ -392,12 +393,12 @@ func (s *Server) MCPRequestContext(ctx context.Context, method string, params js
 
 	reader := bufio.NewReader(bytes.NewReader(output.Bytes()))
 	for {
-		message, err := ReadMessage(reader)
+		message, err := readMessage(reader, s.locale)
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("read LSP response: %w", err)
+			return nil, fmt.Errorf(s.message("lsp-mcp.read-response"), err)
 		}
 
 		var envelope struct {
@@ -406,13 +407,13 @@ func (s *Server) MCPRequestContext(ctx context.Context, method string, params js
 			Error  *ResponseError  `json:"error"`
 		}
 		if err := json.Unmarshal(message, &envelope); err != nil {
-			return nil, fmt.Errorf("decode LSP response: %w", err)
+			return nil, fmt.Errorf(s.message("lsp-mcp.decode-response"), err)
 		}
 		if string(envelope.ID) != "1" {
 			continue
 		}
 		if envelope.Error != nil {
-			return nil, fmt.Errorf("LSP %d: %s", envelope.Error.Code, envelope.Error.Message)
+			return nil, fmt.Errorf(s.message("lsp-mcp.response-error"), envelope.Error.Code, envelope.Error.Message)
 		}
 		if envelope.Result == nil {
 			return json.RawMessage("null"), nil
@@ -420,7 +421,7 @@ func (s *Server) MCPRequestContext(ctx context.Context, method string, params js
 		return envelope.Result, nil
 	}
 
-	resultErr = fmt.Errorf("LSP response missing")
+	resultErr = fmt.Errorf("%s", s.message("lsp-mcp.response-missing"))
 	RecordTelemetry(traceCtx, "lugo.mcp.lsp_request.missing_response", map[string]any{
 		"boundary":     "embedded_mcp",
 		"method_class": mcpMethodClass(method),

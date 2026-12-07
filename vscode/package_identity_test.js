@@ -14,9 +14,21 @@ test('activates for Lua and FiveM resources', () => {
 test('contributes FiveM snippets for Lua files', () => {
   const snippets = manifest.contributes.snippets;
   assert.ok(Array.isArray(snippets));
-  assert.ok(snippets.some((entry) => entry.language === 'lua' && entry.path === './snippets/fivem.json'));
+  assert.ok(snippets.some((entry) => entry.language === 'lua' && entry.path === '%snippet.path%'));
 
   const fivem = JSON.parse(fs.readFileSync(path.join(root, 'snippets', 'fivem.json'), 'utf8'));
+  const translated = JSON.parse(fs.readFileSync(path.join(root, 'snippets', 'fivem.fr.json'), 'utf8'));
+  const templates = JSON.parse(fs.readFileSync(path.join(root, 'snippets', 'fivem.template.json'), 'utf8'));
+  const english = require('./package.nls.json');
+  const french = require('./package.nls.fr.json');
+  assert.equal(french['snippet.path'], './snippets/fivem.fr.json');
+  assert.equal(Object.keys(fivem).length, templates.length);
+  assert.equal(Object.keys(translated).length, templates.length);
+  for (const template of templates) {
+    const key = `snippet.${template.prefix}`;
+    assert.deepEqual(fivem[english[`${key}.title`]], { ...template, description: english[`${key}.description`] });
+    assert.deepEqual(translated[french[`${key}.title`]], { ...template, description: french[`${key}.description`] });
+  }
   for (const prefix of ['fxmanifest', 'RegisterNetEvent', 'AddEventHandler', 'CreateThread']) {
     assert.ok(Object.values(fivem).some((snippet) => snippet.prefix === prefix), `missing ${prefix} snippet`);
   }

@@ -11,8 +11,22 @@ import (
 	"testing"
 
 	"github.com/FRFlo/lugo/ast"
+	"github.com/FRFlo/lugo/parser"
 	"github.com/FRFlo/lugo/semantic"
 )
+
+func TestDebugExportLocalizesParserErrors(t *testing.T) {
+	s := NewServer("test")
+	s.locale = "fr"
+	doc := &Document{URI: "file:///workspace/main.lua", Errors: []parser.ParseError{{Message: "expected expression", Start: 2, End: 3}}}
+	got := s.exportDebugDocument(doc, nil, nil)
+	if len(got.Errors) != 1 || got.Errors[0].Message != "expression attendue" || got.Errors[0].Start != 2 || got.Errors[0].End != 3 {
+		t.Fatalf("exported errors = %#v", got.Errors)
+	}
+	if doc.Errors[0].Message != "expected expression" {
+		t.Fatalf("stored parser error changed: %#v", doc.Errors[0])
+	}
+}
 
 func TestNormalizeDebugExportCategories(t *testing.T) {
 	t.Run("DefaultsWhenEmpty", func(t *testing.T) {

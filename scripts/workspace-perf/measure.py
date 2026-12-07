@@ -9,20 +9,24 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from localization import configure_argparse, message
+
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stdout", required=True, help="capture child stdout here")
-    parser.add_argument("--stderr", required=True, help="capture child stderr here")
-    parser.add_argument("--metrics", required=True, help="write JSON metrics here")
+    configure_argparse()
+    parser = argparse.ArgumentParser(description=message("measure.description"))
+    parser.add_argument("--stdout", required=True, help=message("measure.stdout"))
+    parser.add_argument("--stderr", required=True, help=message("measure.stderr"))
+    parser.add_argument("--metrics", required=True, help=message("measure.metrics"))
     parser.add_argument(
-        "--memory-limit", default="512MiB", help="soft Go runtime memory limit (default: 512MiB)"
+        "--memory-limit", default="512MiB", help=message("measure.memory-limit")
     )
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
     if not command:
-        parser.error("provide a command after --")
+        parser.error(message("measure.command-required"))
 
     cpus = os.sched_getaffinity(0)
     cpu = min(cpus)

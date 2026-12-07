@@ -3,6 +3,7 @@ package parser
 import (
 	"github.com/FRFlo/lugo/ast"
 	"github.com/FRFlo/lugo/lexer"
+	"github.com/FRFlo/lugo/localization"
 	"github.com/FRFlo/lugo/token"
 )
 
@@ -164,7 +165,7 @@ func (p *Parser) error(msg string) {
 		return
 	}
 
-	p.Errors = append(p.Errors, ParseError{Message: msg, Start: p.curr.Start, End: p.curr.End})
+	p.Errors = append(p.Errors, ParseError{Message: localization.Message("en", msg), Start: p.curr.Start, End: p.curr.End})
 }
 
 func (p *Parser) errorAt(start, end uint32, msg string) {
@@ -172,7 +173,7 @@ func (p *Parser) errorAt(start, end uint32, msg string) {
 		return
 	}
 
-	p.Errors = append(p.Errors, ParseError{Message: msg, Start: start, End: end})
+	p.Errors = append(p.Errors, ParseError{Message: localization.Message("en", msg), Start: start, End: end})
 }
 
 func (p *Parser) validateLHS(listNodeID ast.NodeID) {
@@ -189,7 +190,7 @@ func (p *Parser) validateLHS(listNodeID ast.NodeID) {
 		if kind != ast.KindIdent && kind != ast.KindIndexExpr && kind != ast.KindMemberExpr {
 			node := p.tree.Nodes[exprID]
 
-			p.errorAt(node.Start, node.End, "syntax error: cannot assign to expression")
+			p.errorAt(node.Start, node.End, "parser.invalid-assignment")
 		}
 	}
 }
@@ -229,7 +230,7 @@ func (p *Parser) parseBlock(stopTokens token.TokenSet) ast.NodeID {
 	// Once the limit is reached, consume this block at token level; the caller
 	// still owns the terminating token and can continue normal recovery.
 	if p.blockDepth >= 200 {
-		p.error("block nesting too deep (possible cyclic/malicious code)")
+		p.error("parser.block-depth")
 		for p.curr.Kind != token.EOF && !p.isAt(stopTokens) {
 			p.nextToken()
 		}
@@ -254,7 +255,7 @@ func (p *Parser) parseBlock(stopTokens token.TokenSet) ast.NodeID {
 
 			if p.tree.Nodes[stmt].Kind == ast.KindReturn {
 				if p.curr.Kind != token.EOF && !p.isAt(stopTokens) {
-					p.error("syntax error: statements are not allowed after a 'return'")
+					p.error("parser.after-return")
 				}
 			}
 		} else {
@@ -342,7 +343,7 @@ func (p *Parser) parseAssignmentOrCall() ast.NodeID {
 		}
 	}
 
-	p.errorAt(p.tree.Nodes[lhsList].Start, p.tree.Nodes[lhsList].End, "syntax error: unexpected symbol (expected assignment or function call)")
+	p.errorAt(p.tree.Nodes[lhsList].Start, p.tree.Nodes[lhsList].End, "parser.unexpected-symbol")
 
 	return ast.InvalidNode
 }
@@ -362,7 +363,7 @@ func (p *Parser) parseLocal() ast.NodeID {
 
 			p.nextToken()
 		} else {
-			p.error("expected function name")
+			p.error("parser.function-name")
 
 			name = p.tree.AddNode(ast.Node{Kind: ast.KindIdent, Start: p.curr.Start, End: p.curr.Start})
 		}
@@ -380,7 +381,7 @@ func (p *Parser) parseLocal() ast.NodeID {
 
 	for {
 		if p.curr.Kind != token.Ident {
-			p.error("expected identifier")
+			p.error("parser.identifier")
 
 			break
 		}
@@ -471,7 +472,7 @@ func (p *Parser) parseIf() ast.NodeID {
 	if p.curr.Kind == token.Then {
 		p.nextToken()
 	} else {
-		p.error("expected 'then'")
+		p.error("parser.then")
 	}
 
 	thenBlock := p.parseBlock(stopBlockIf)
@@ -487,7 +488,7 @@ func (p *Parser) parseIf() ast.NodeID {
 		if p.curr.Kind == token.Then {
 			p.nextToken()
 		} else {
-			p.error("expected 'then'")
+			p.error("parser.then")
 		}
 
 		blk := p.parseBlock(stopBlockIf)
@@ -518,7 +519,7 @@ func (p *Parser) parseIf() ast.NodeID {
 	if p.curr.Kind == token.End {
 		p.nextToken()
 	} else {
-		p.error("expected 'end'")
+		p.error("parser.end")
 	}
 
 	if elseBlock != ast.InvalidNode {
@@ -567,7 +568,7 @@ func (p *Parser) parseWhile() ast.NodeID {
 	if p.curr.Kind == token.Do {
 		p.nextToken()
 	} else {
-		p.error("expected 'do'")
+		p.error("parser.do")
 	}
 
 	p.loopDepth++
@@ -579,7 +580,7 @@ func (p *Parser) parseWhile() ast.NodeID {
 	if p.curr.Kind == token.End {
 		p.nextToken()
 	} else {
-		p.error("expected 'end'")
+		p.error("parser.end")
 	}
 
 	return p.tree.AddNode(ast.Node{Kind: ast.KindWhile, Start: start, End: end, Left: condition, Right: block})
@@ -597,7 +598,7 @@ func (p *Parser) parseRepeat() ast.NodeID {
 	if p.curr.Kind == token.Until {
 		p.nextToken()
 	} else {
-		p.error("expected 'until'")
+		p.error("parser.until")
 	}
 
 	condition := p.parseExpression(Lowest)
@@ -611,7 +612,7 @@ func (p *Parser) parseFor() ast.NodeID {
 	p.nextToken()
 
 	if p.curr.Kind != token.Ident {
-		p.error("expected identifier after 'for'")
+		p.error("parser.identifier-after-for")
 
 		return ast.InvalidNode
 	}
@@ -632,7 +633,7 @@ func (p *Parser) parseFor() ast.NodeID {
 		if p.curr.Kind == token.Comma {
 			p.nextToken()
 		} else {
-			p.error("expected ','")
+			p.error("parser.comma")
 		}
 
 		limitExpr := p.parseExpression(Lowest)
@@ -650,7 +651,7 @@ func (p *Parser) parseFor() ast.NodeID {
 		if p.curr.Kind == token.Do {
 			p.nextToken()
 		} else {
-			p.error("expected 'do'")
+			p.error("parser.do")
 		}
 
 		p.loopDepth++
@@ -662,7 +663,7 @@ func (p *Parser) parseFor() ast.NodeID {
 		if p.curr.Kind == token.End {
 			p.nextToken()
 		} else {
-			p.error("expected 'end'")
+			p.error("parser.end")
 		}
 
 		extraStart, count := p.flushListStack(stackStart)
@@ -686,7 +687,7 @@ func (p *Parser) parseFor() ast.NodeID {
 
 			p.nextToken()
 		} else {
-			p.error("expected identifier")
+			p.error("parser.identifier")
 
 			break
 		}
@@ -706,7 +707,7 @@ func (p *Parser) parseFor() ast.NodeID {
 	if p.curr.Kind == token.In {
 		p.nextToken()
 	} else {
-		p.error("expected 'in'")
+		p.error("parser.in")
 	}
 
 	exprList := p.parseExprList()
@@ -714,7 +715,7 @@ func (p *Parser) parseFor() ast.NodeID {
 	if p.curr.Kind == token.Do {
 		p.nextToken()
 	} else {
-		p.error("expected 'do'")
+		p.error("parser.do")
 	}
 
 	p.loopDepth++
@@ -726,7 +727,7 @@ func (p *Parser) parseFor() ast.NodeID {
 	if p.curr.Kind == token.End {
 		p.nextToken()
 	} else {
-		p.error("expected 'end'")
+		p.error("parser.end")
 	}
 
 	return p.tree.AddNode(ast.Node{
@@ -747,7 +748,7 @@ func (p *Parser) parseFunctionStmt() ast.NodeID {
 
 		p.nextToken()
 	} else {
-		p.error("expected function name")
+		p.error("parser.function-name")
 
 		nameNode = p.tree.AddNode(ast.Node{Kind: ast.KindIdent, Start: p.curr.Start, End: p.curr.Start})
 	}
@@ -756,7 +757,7 @@ func (p *Parser) parseFunctionStmt() ast.NodeID {
 		p.nextToken()
 
 		if !p.isIdentOrKeyword() {
-			p.error("expected identifier")
+			p.error("parser.identifier")
 
 			break
 		}
@@ -775,7 +776,7 @@ func (p *Parser) parseFunctionStmt() ast.NodeID {
 		p.nextToken()
 
 		if !p.isIdentOrKeyword() {
-			p.error("expected identifier")
+			p.error("parser.identifier")
 		} else {
 			right := p.tree.AddNode(ast.Node{Kind: ast.KindIdent, Start: p.curr.Start, End: p.curr.End})
 			p.nextToken()
@@ -807,7 +808,7 @@ func (p *Parser) parseDo() ast.NodeID {
 	if p.curr.Kind == token.End {
 		p.nextToken()
 	} else {
-		p.error("expected 'end'")
+		p.error("parser.end")
 	}
 
 	return p.tree.AddNode(ast.Node{Kind: ast.KindDo, Start: start, End: end, Left: block})
@@ -817,7 +818,7 @@ func (p *Parser) parseBreak() ast.NodeID {
 	start, end := p.curr.Start, p.curr.End
 
 	if p.loopDepth == 0 {
-		p.error("syntax error: <break> not inside a loop")
+		p.error("parser.break-outside-loop")
 	}
 
 	p.nextToken()
@@ -837,7 +838,7 @@ func (p *Parser) parseGoto() ast.NodeID {
 
 		p.nextToken()
 	} else {
-		p.error("expected label name after 'goto'")
+		p.error("parser.label-after-goto")
 	}
 
 	return p.tree.AddNode(ast.Node{Kind: ast.KindGoto, Start: start, End: p.prev.End, Left: label})
@@ -855,13 +856,13 @@ func (p *Parser) parseLabel() ast.NodeID {
 
 		p.nextToken()
 	} else {
-		p.error("expected label name")
+		p.error("parser.label")
 	}
 
 	if p.curr.Kind == token.DoubleColon {
 		p.nextToken()
 	} else {
-		p.error("expected '::'")
+		p.error("parser.double-colon")
 	}
 
 	return p.tree.AddNode(ast.Node{Kind: ast.KindLabel, Start: start, End: p.prev.End, Left: name})
@@ -907,7 +908,7 @@ func (p *Parser) parseExpression(precedence int) ast.NodeID {
 
 	if p.depth > 200 {
 		if p.depth == 201 { // Only emit the error once
-			p.error("expression nesting too deep (possible cyclic/malicious code)")
+			p.error("parser.expression-depth")
 		}
 
 		p.depth--
@@ -998,7 +999,7 @@ func (p *Parser) parsePrefix() ast.NodeID {
 		if p.curr.Kind == token.RParen {
 			p.nextToken()
 		} else {
-			p.error("expected closing ')'")
+			p.error("parser.closing-paren")
 		}
 
 		return p.tree.AddNode(ast.Node{
@@ -1007,7 +1008,7 @@ func (p *Parser) parsePrefix() ast.NodeID {
 			Left: id,
 		})
 	default:
-		p.error("expected expression")
+		p.error("parser.expression")
 
 		return ast.InvalidNode
 	}
@@ -1039,7 +1040,7 @@ func (p *Parser) parseInfix(left ast.NodeID) ast.NodeID {
 		p.nextToken()
 
 		if !p.isIdentOrKeyword() {
-			p.error("expected identifier after '.'")
+			p.error("parser.identifier-after-dot")
 
 			return left
 		}
@@ -1058,7 +1059,7 @@ func (p *Parser) parseInfix(left ast.NodeID) ast.NodeID {
 		right := p.parseExpression(Lowest)
 
 		if p.curr.Kind != token.RBrack {
-			p.error("expected ']'")
+			p.error("parser.close-bracket")
 		}
 
 		end := p.curr.End
@@ -1077,7 +1078,7 @@ func (p *Parser) parseInfix(left ast.NodeID) ast.NodeID {
 		p.nextToken()
 
 		if !p.isIdentOrKeyword() {
-			p.error("expected method name")
+			p.error("parser.method-name")
 
 			return left
 		}
@@ -1087,7 +1088,7 @@ func (p *Parser) parseInfix(left ast.NodeID) ast.NodeID {
 		p.nextToken()
 
 		if p.curr.Kind != token.LParen && p.curr.Kind != token.String && p.curr.Kind != token.BacktickString && p.curr.Kind != token.LBrace {
-			p.error("expected function arguments")
+			p.error("parser.function-arguments")
 
 			return left
 		}
@@ -1127,13 +1128,13 @@ func (p *Parser) parseTableConstructor() ast.NodeID {
 			key := p.parseExpression(Lowest)
 
 			if p.curr.Kind != token.RBrack {
-				p.error("expected ']'")
+				p.error("parser.close-bracket")
 			} else {
 				p.nextToken()
 			}
 
 			if p.curr.Kind != token.Assign {
-				p.error("expected '='")
+				p.error("parser.equals")
 			} else {
 				p.nextToken()
 			}
@@ -1169,7 +1170,7 @@ func (p *Parser) parseTableConstructor() ast.NodeID {
 		} else if p.curr.Kind == token.RBrace || p.curr.Kind == token.EOF {
 			break
 		} else {
-			p.error("expected ',' or ';' in table")
+			p.error("parser.comma-or-semicolon")
 
 			if field == ast.InvalidNode {
 				p.nextToken()
@@ -1182,7 +1183,7 @@ func (p *Parser) parseTableConstructor() ast.NodeID {
 	if p.curr.Kind == token.RBrace {
 		p.nextToken()
 	} else {
-		p.error("expected '}'")
+		p.error("parser.close-brace")
 	}
 
 	extraStart, count := p.flushListStack(stackStart)
@@ -1221,7 +1222,7 @@ func (p *Parser) parseCallArgs(left ast.NodeID, callToken token.Kind) ast.NodeID
 		if p.curr.Kind == token.RParen {
 			p.nextToken()
 		} else {
-			p.error("expected ')'")
+			p.error("parser.close-paren")
 		}
 	case token.String, token.BacktickString:
 		kind := ast.KindString
@@ -1255,7 +1256,7 @@ func (p *Parser) parseCallArgs(left ast.NodeID, callToken token.Kind) ast.NodeID
 
 func (p *Parser) parseFunctionBody(start uint32) ast.NodeID {
 	if p.curr.Kind != token.LParen {
-		p.error("expected '(' for function parameters")
+		p.error("parser.function-parameters-open")
 	} else {
 		p.nextToken() // consume '('
 	}
@@ -1277,7 +1278,7 @@ func (p *Parser) parseFunctionBody(start uint32) ast.NodeID {
 			p.nextToken()
 
 			if isVararg && p.curr.Kind == token.Comma {
-				p.error("syntax error: vararg '...' must be the last parameter")
+				p.error("parser.vararg-last")
 			}
 
 			if p.curr.Kind == token.Comma {
@@ -1286,7 +1287,7 @@ func (p *Parser) parseFunctionBody(start uint32) ast.NodeID {
 				break
 			}
 		} else {
-			p.error("expected identifier or '...' in parameters")
+			p.error("parser.parameter-identifier")
 
 			break
 		}
@@ -1295,7 +1296,7 @@ func (p *Parser) parseFunctionBody(start uint32) ast.NodeID {
 	if p.curr.Kind == token.RParen {
 		p.nextToken()
 	} else {
-		p.error("expected ')'")
+		p.error("parser.close-paren")
 	}
 
 	block := p.parseBlock(stopBlockEnd)
@@ -1305,7 +1306,7 @@ func (p *Parser) parseFunctionBody(start uint32) ast.NodeID {
 	if p.curr.Kind == token.End {
 		p.nextToken()
 	} else {
-		p.error("expected 'end'")
+		p.error("parser.end")
 	}
 
 	extraStart, count := p.flushListStack(stackStart)
