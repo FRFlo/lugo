@@ -18,6 +18,10 @@ lugo --ci example.ci.json
 
 Diagnostics are emitted as GitHub Actions annotations, for example `::warning file=...`. See [example.ci.yml](example.ci.yml) for a workflow. CI policy can filter diagnostic codes, set a failure severity and budgets, and write a SARIF report.
 
+LSP clients select the message language through their initialization locale; the VS Code extension follows VS Code's display language. To select French for CI annotations and SARIF, add `"locale": "fr"` at the root of the CI configuration. Standalone MCP clients can set `LUGO_MCP_LOCALE=fr`; the VS Code integration passes its display language automatically. This environment variable also selects the CLI language and provides the CI fallback before its configuration is read; an explicit CI locale takes precedence. English is the default and the fallback for unsupported languages.
+
+FiveM native documentation is generated from upstream metadata and remains in its original language.
+
 For MCP clients, start one stdio server per workspace:
 
 ```sh
