@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const { registerOnboarding, settings, validValue, page } = require("./onboarding");
+const { createTranslator } = require("./localization");
 
 (async () => {
 	const config = {
@@ -19,6 +20,10 @@ const { registerOnboarding, settings, validValue, page } = require("./onboarding
 		},
 	};
 	const groups = settings(config);
+	const frenchGroups = settings(config, createTranslator("fr"));
+	assert.ok(groups.every(group => !/^%.*%$/.test(group.title)));
+	assert.ok(frenchGroups.every(group => group.items.every(item => !/^%.*%$/.test(item.description))));
+	assert.equal(frenchGroups[0].items.find(item => item.key === "workspace.maxFileSizeMB").description, createTranslator("fr")("setting.lugo.workspace.maxFileSizeMB"));
 	assert.equal(groups.flatMap(g => g.items).find(i => i.key === "diagnostics.typeCheck").value, true);
 	assert.equal(groups.flatMap(g => g.items).length, Object.keys(require("./package.json").contributes.configuration.reduce((all, g) => Object.assign(all, g.properties), {})).length);
 	const html = page(groups, "testnonce", "vscode-webview:");

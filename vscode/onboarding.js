@@ -1,5 +1,6 @@
 const { randomBytes } = require("node:crypto");
 const manifest = require("./package.json");
+const { createTranslator } = require("./localization");
 
 const SEEN_KEY = "lugo.onboarding.offered.v1";
 const MAIN_KEYS = [
@@ -10,13 +11,14 @@ const MAIN_KEYS = [
 ];
 const properties = Object.assign({}, ...manifest.contributes.configuration.map(group => group.properties));
 
-function settings(config) {
+function settings(config, translate = createTranslator()) {
+	const localize = value => /^%[^%]+%$/.test(value) ? translate(value.slice(1, -1)) : value;
 	return manifest.contributes.configuration.map(group => ({
-		title: group.title.replace("Lugo: ", ""),
+		title: localize(group.title).replace(/^Lugo\s*:\s*/, ""),
 		items: Object.entries(group.properties).map(([fullKey, schema]) => {
 			const key = fullKey.slice(5);
 			const inspected = config.inspect(key);
-			return { key, type: schema.type, minimum: schema.minimum, description: schema.markdownDescription || "", value: inspected?.globalValue ?? inspected?.defaultValue, main: MAIN_KEYS.includes(key) };
+			return { key, type: schema.type, minimum: schema.minimum, description: localize(schema.markdownDescription || ""), value: inspected?.globalValue ?? inspected?.defaultValue, main: MAIN_KEYS.includes(key) };
 		}),
 	}));
 }
@@ -65,7 +67,7 @@ function registerOnboarding(vscode, context) {
 		const current = panel;
 		const config = vscode.workspace.getConfiguration("lugo");
 		const nonce = randomBytes(16).toString("hex");
-		current.webview.html = page(settings(config), nonce, current.webview.cspSource);
+		current.webview.html = page(settings(config, createTranslator(vscode.env?.language)), nonce, current.webview.cspSource);
 		current.onDidDispose(() => { if (panel === current) panel = undefined; });
 		current.webview.onDidReceiveMessage(async message => {
 			if (message?.type !== "save" || !message.changes || typeof message.changes !== "object" || Array.isArray(message.changes)) return;
