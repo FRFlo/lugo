@@ -36,25 +36,25 @@ func (s *server) applyEditPathWithRootsMode(name string, declaredRoots []string,
 	if strings.HasPrefix(name, "@") {
 		parts := strings.SplitN(filepath.FromSlash(strings.TrimPrefix(filepath.ToSlash(name), "@")), string(filepath.Separator), 2)
 		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-			return "", fmt.Errorf("declared-root path must use @folder/path")
+			return "", fmt.Errorf("%s", s.message("mcp.error.declared-root"))
 		}
 		var found bool
 		root, found = s.declaredRootForSelectorFromRoots(parts[0], declaredRoots)
 		if !found {
-			return "", fmt.Errorf("path does not name a declared workspace folder")
+			return "", fmt.Errorf("%s", s.message("mcp.error.unknown-root"))
 		}
 		rel = parts[1]
 	}
 	if filepath.IsAbs(rel) || strings.TrimSpace(rel) == "" {
-		return "", fmt.Errorf("path must be a non-empty workspace-relative path")
+		return "", fmt.Errorf("%s", s.message("mcp.error.path-relative"))
 	}
 	clean := filepath.Clean(rel)
 	if clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("path escapes workspace root")
+		return "", fmt.Errorf("%s", s.message("mcp.error.path-escape"))
 	}
 	resolvedRoot, err := filepath.EvalSymlinks(root)
 	if err != nil {
-		return "", fmt.Errorf("cannot resolve workspace root: %w", err)
+		return "", fmt.Errorf(s.message("mcp.error.resolve-root"), err)
 	}
 	resolvedRoot, err = filepath.Abs(resolvedRoot)
 	if err != nil {
@@ -77,20 +77,20 @@ func (s *server) applyEditPathWithRootsMode(name string, declaredRoots []string,
 			return "", statErr
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			return "", fmt.Errorf("mutation path must not contain symbolic links")
+			return "", fmt.Errorf("%s", s.message("mcp.error.mutation-symlink"))
 		}
 	}
 	resolved := current
 	if info, err := os.Lstat(current); err == nil {
 		if info.Mode()&os.ModeSymlink != 0 {
-			return "", fmt.Errorf("mutation path must not contain symbolic links")
+			return "", fmt.Errorf("%s", s.message("mcp.error.mutation-symlink"))
 		}
 		resolved, err = filepath.EvalSymlinks(current)
 		if err != nil {
-			return "", fmt.Errorf("cannot resolve path in workspace: %w", err)
+			return "", fmt.Errorf(s.message("mcp.error.resolve-path"), err)
 		}
 	} else if !allowMissingLeaf || !os.IsNotExist(err) {
-		return "", fmt.Errorf("cannot resolve path in workspace: %w", err)
+		return "", fmt.Errorf(s.message("mcp.error.resolve-path"), err)
 	}
 	resolved, err = filepath.Abs(resolved)
 	if err != nil {
@@ -98,7 +98,7 @@ func (s *server) applyEditPathWithRootsMode(name string, declaredRoots []string,
 	}
 	relative, err := filepath.Rel(resolvedRoot, resolved)
 	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("path escapes workspace root")
+		return "", fmt.Errorf("%s", s.message("mcp.error.path-escape"))
 	}
 	return resolved, nil
 }
@@ -148,9 +148,9 @@ func (s *server) validateDeclaredWorkspaceEditsLocked(req *mcp.CallToolRequest, 
 					open, version = true, snapshotDoc.version
 				}
 				if !open || file.Version == nil || *file.Version != version {
-					err = fmt.Errorf("untitled buffer version mismatch or document is not open")
+					err = fmt.Errorf("%s", s.message("mcp.edit.untitled-version"))
 				} else if doc := s.workspace.Documents[uri]; doc == nil || doc.Tree == nil {
-					err = fmt.Errorf("untitled buffer is not indexed")
+					err = fmt.Errorf("%s", s.message("mcp.edit.untitled-not-indexed"))
 				} else {
 					source = doc.Source()
 				}
@@ -166,7 +166,7 @@ func (s *server) validateDeclaredWorkspaceEditsLocked(req *mcp.CallToolRequest, 
 			continue
 		}
 		if seen[path] {
-			errorsFound = append(errorsFound, fmt.Sprintf("%s: duplicate edit target", file.Path))
+			errorsFound = append(errorsFound, fmt.Sprintf(s.message("mcp.edit.duplicate"), file.Path))
 			continue
 		}
 		seen[path] = true
@@ -175,12 +175,12 @@ func (s *server) validateDeclaredWorkspaceEditsLocked(req *mcp.CallToolRequest, 
 			// Untitled documents are overlays with no disk backing.
 		} else if version, open := s.overlayState().versions[key]; open {
 			if file.Version == nil || *file.Version != version {
-				errorsFound = append(errorsFound, fmt.Sprintf("%s: open buffer version mismatch", file.Path))
+				errorsFound = append(errorsFound, fmt.Sprintf(s.message("mcp.edit.buffer-version"), file.Path))
 				continue
 			}
 			doc := s.workspace.Documents[uri]
 			if doc == nil || doc.Tree == nil {
-				errorsFound = append(errorsFound, fmt.Sprintf("%s: open buffer is not indexed", file.Path))
+				errorsFound = append(errorsFound, fmt.Sprintf(s.message("mcp.edit.buffer-not-indexed"), file.Path))
 				continue
 			}
 			source = doc.Source()
@@ -190,7 +190,7 @@ func (s *server) validateDeclaredWorkspaceEditsLocked(req *mcp.CallToolRequest, 
 					relative, _ := filepath.Rel(root, path)
 					if doc, imported := rootState.files[filepath.ToSlash(relative)]; imported {
 						if file.Version == nil || *file.Version != doc.version {
-							errorsFound = append(errorsFound, fmt.Sprintf("%s: VS Code buffer version mismatch", file.Path))
+							errorsFound = append(errorsFound, fmt.Sprintf(s.message("mcp.edit.vscode-version"), file.Path))
 							continue
 						}
 						source = []byte(doc.text)
@@ -205,7 +205,7 @@ func (s *server) validateDeclaredWorkspaceEditsLocked(req *mcp.CallToolRequest, 
 					if statErr != nil {
 						errorsFound = append(errorsFound, fmt.Sprintf("%s: %v", file.Path, statErr))
 					} else {
-						errorsFound = append(errorsFound, fmt.Sprintf("%s: edit target must be a regular file", file.Path))
+						errorsFound = append(errorsFound, fmt.Sprintf(s.message("mcp.edit.regular-file"), file.Path))
 					}
 					continue
 				}
@@ -219,7 +219,7 @@ func (s *server) validateDeclaredWorkspaceEditsLocked(req *mcp.CallToolRequest, 
 		hash := sourceHash(source)
 		entry["sourceHash"] = hash
 		if file.SourceHash == "" || file.SourceHash != hash {
-			errorsFound = append(errorsFound, fmt.Sprintf("%s: source is stale or sourceHash is required", file.Path))
+			errorsFound = append(errorsFound, fmt.Sprintf(s.message("mcp.edit.stale"), file.Path))
 			continue
 		}
 		positions := make([]lsp.Position, 0, len(file.Edits)*2)
@@ -228,7 +228,7 @@ func (s *server) validateDeclaredWorkspaceEditsLocked(req *mcp.CallToolRequest, 
 		}
 		offsets, err := sourceOffsets(source, positions)
 		if err != nil {
-			errorsFound = append(errorsFound, fmt.Sprintf("%s: invalid edit range: %v", file.Path, err))
+			errorsFound = append(errorsFound, fmt.Sprintf(s.message("mcp.edit.range-invalid"), file.Path, err))
 			continue
 		}
 		located := make([]locatedEdit, 0, len(file.Edits))
@@ -241,7 +241,7 @@ func (s *server) validateDeclaredWorkspaceEditsLocked(req *mcp.CallToolRequest, 
 			located = append(located, locatedEdit{newText: edit.NewText, start: start, end: end, index: i})
 		}
 		if located == nil {
-			errorsFound = append(errorsFound, fmt.Sprintf("%s: edit range ends before it starts", file.Path))
+			errorsFound = append(errorsFound, fmt.Sprintf(s.message("mcp.edit.range-reversed"), file.Path))
 			continue
 		}
 		sort.Slice(located, func(i, j int) bool {
@@ -258,7 +258,7 @@ func (s *server) validateDeclaredWorkspaceEditsLocked(req *mcp.CallToolRequest, 
 			}
 		}
 		if overlap {
-			errorsFound = append(errorsFound, fmt.Sprintf("%s: overlapping edits", file.Path))
+			errorsFound = append(errorsFound, fmt.Sprintf(s.message("mcp.edit.overlap"), file.Path))
 			continue
 		}
 		entry["valid"], entry["preview"] = true, string(renderEdits(source, located))

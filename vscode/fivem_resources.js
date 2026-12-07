@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { createTranslator } = require("./localization");
 
 function parseManifest(text, manifestPath) {
 	const resourceName = firstString(text, /\bname\s*['"]([^'"]+)['"]/) || path.basename(path.dirname(manifestPath));
@@ -63,9 +64,9 @@ async function discoverResources(workspaceFolders, diagnostics = [], onResource,
 	return resources.sort((a, b) => a.name.localeCompare(b.name) || a.manifestPath.localeCompare(b.manifestPath));
 }
 
-function renderResource(resource) {
-	const dependencies = resource.dependencies.length ? resource.dependencies.join(", ") : "none";
-	return `${resource.name} · ${resource.profile} · deps: ${dependencies} · diagnostics: ${resource.diagnostics}`;
+function renderResource(resource, t = createTranslator()) {
+	const dependencies = resource.dependencies.length ? resource.dependencies.join(", ") : t("runtime.resource.none");
+	return t("runtime.resource.detail", resource.name, t("runtime.profile." + resource.profile), dependencies, resource.diagnostics);
 }
 
 module.exports = { parseManifest, discoverResources, renderResource, findManifests };

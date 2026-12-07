@@ -62,7 +62,7 @@ func (s *Server) manifestPathCompletions(doc *Document, offset uint32) []Complet
 		label := filepath.ToSlash(rel)
 		if strings.HasPrefix(label, prefix) && !seen[label] {
 			seen[label] = true
-			items = append(items, CompletionItem{Label: label, Kind: FieldCompletion, Detail: "manifest path", InsertText: label})
+			items = append(items, CompletionItem{Label: label, Kind: FieldCompletion, Detail: s.message("completion.manifest_path"), InsertText: label})
 		}
 	}
 	return items

@@ -12,6 +12,30 @@ import (
 	"github.com/posthog/posthog-go"
 )
 
+func TestTelemetryInitializationErrorLocale(t *testing.T) {
+	old := globalTelemetry
+	t.Cleanup(func() { globalTelemetry = old })
+	root := t.TempDir()
+	file := root + "/file"
+	if err := os.WriteFile(file, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LUGO_TELEMETRY", "true")
+	t.Setenv("LUGO_TELEMETRY_LOCAL_ONLY", "true")
+	t.Setenv("LUGO_TRACE_JOURNAL", file+"/trace.ndjson")
+	for _, tc := range []struct{ locale, want string }{
+		{"en", "create trace journal directory"},
+		{"fr", "créer le répertoire du journal de traces"},
+	} {
+		t.Setenv("LUGO_MCP_LOCALE", tc.locale)
+		_, err := InitTelemetry("test")
+		var pathErr *os.PathError
+		if err == nil || !strings.Contains(err.Error(), tc.want) || !errors.As(err, &pathErr) {
+			t.Errorf("%s: error = %v", tc.locale, err)
+		}
+	}
+}
+
 func TestTelemetryOptOut(t *testing.T) {
 	old := globalTelemetry
 	defer func() { globalTelemetry = old }()

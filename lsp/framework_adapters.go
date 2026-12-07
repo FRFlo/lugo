@@ -3,6 +3,8 @@ package lsp
 import (
 	"reflect"
 	"strings"
+
+	"github.com/FRFlo/lugo/localization"
 )
 
 // FrameworkAdapterConfig selects an optional framework adapter pack. Adapter packs
@@ -30,30 +32,30 @@ type FrameworkAdapter struct {
 
 var frameworkAdapterPacks = []FrameworkAdapter{
 	{Name: "esx", Version: "1", KnownGlobals: []string{"ESX"}, Symbols: []FrameworkAdapterSymbol{
-		{Kind: "event", Name: "esx:playerLoaded", Detail: "ESX event"},
-		{Kind: "event", Name: "esx:getSharedObject", Detail: "ESX event"},
-		{Kind: "export", Name: "es_extended:getSharedObject", Detail: "ESX export"},
-		{Kind: "callback", Name: "ESX.TriggerServerCallback", Detail: "ESX callback"},
-		{Kind: "callback", Name: "ESX.RegisterServerCallback", Detail: "ESX callback"},
-		{Kind: "player", Name: "ESX.GetPlayerData", Detail: "ESX player API"},
-		{Kind: "job", Name: "xPlayer.getJob", Detail: "ESX job API"},
+		{Kind: "event", Name: "esx:playerLoaded", Detail: localization.Message("", "framework.esx.event")},
+		{Kind: "event", Name: "esx:getSharedObject", Detail: localization.Message("", "framework.esx.event")},
+		{Kind: "export", Name: "es_extended:getSharedObject", Detail: localization.Message("", "framework.esx.export")},
+		{Kind: "callback", Name: "ESX.TriggerServerCallback", Detail: localization.Message("", "framework.esx.callback")},
+		{Kind: "callback", Name: "ESX.RegisterServerCallback", Detail: localization.Message("", "framework.esx.callback")},
+		{Kind: "player", Name: "ESX.GetPlayerData", Detail: localization.Message("", "framework.esx.player")},
+		{Kind: "job", Name: "xPlayer.getJob", Detail: localization.Message("", "framework.esx.job")},
 	}},
 	{Name: "qbcore", Version: "1", KnownGlobals: []string{"QBCore"}, Symbols: []FrameworkAdapterSymbol{
-		{Kind: "event", Name: "QBCore:Client:OnPlayerLoaded", Detail: "QBCore event"},
-		{Kind: "event", Name: "QBCore:Server:OnPlayerLoaded", Detail: "QBCore event"},
-		{Kind: "export", Name: "qb-core:GetCoreObject", Detail: "QBCore export"},
-		{Kind: "callback", Name: "QBCore.Functions.TriggerCallback", Detail: "QBCore callback"},
-		{Kind: "callback", Name: "QBCore.Functions.CreateCallback", Detail: "QBCore callback"},
-		{Kind: "player", Name: "QBCore.Functions.GetPlayerData", Detail: "QBCore player API"},
-		{Kind: "job", Name: "PlayerData.job", Detail: "QBCore job API"},
+		{Kind: "event", Name: "QBCore:Client:OnPlayerLoaded", Detail: localization.Message("", "framework.qb.event")},
+		{Kind: "event", Name: "QBCore:Server:OnPlayerLoaded", Detail: localization.Message("", "framework.qb.event")},
+		{Kind: "export", Name: "qb-core:GetCoreObject", Detail: localization.Message("", "framework.qb.export")},
+		{Kind: "callback", Name: "QBCore.Functions.TriggerCallback", Detail: localization.Message("", "framework.qb.callback")},
+		{Kind: "callback", Name: "QBCore.Functions.CreateCallback", Detail: localization.Message("", "framework.qb.callback")},
+		{Kind: "player", Name: "QBCore.Functions.GetPlayerData", Detail: localization.Message("", "framework.qb.player")},
+		{Kind: "job", Name: "PlayerData.job", Detail: localization.Message("", "framework.qb.job")},
 	}},
 	{Name: "ox", Version: "1", KnownGlobals: []string{"lib"}, Symbols: []FrameworkAdapterSymbol{
-		{Kind: "event", Name: "ox:playerLoaded", Detail: "ox event"},
-		{Kind: "export", Name: "ox_inventory:Items", Detail: "ox export"},
-		{Kind: "callback", Name: "lib.callback.register", Detail: "ox callback"},
-		{Kind: "callback", Name: "lib.callback.await", Detail: "ox callback"},
-		{Kind: "player", Name: "ESX.GetPlayerData", Detail: "ox-compatible player API"},
-		{Kind: "job", Name: "playerState.job", Detail: "ox job API"},
+		{Kind: "event", Name: "ox:playerLoaded", Detail: localization.Message("", "framework.ox.event")},
+		{Kind: "export", Name: "ox_inventory:Items", Detail: localization.Message("", "framework.ox.export")},
+		{Kind: "callback", Name: "lib.callback.register", Detail: localization.Message("", "framework.ox.callback")},
+		{Kind: "callback", Name: "lib.callback.await", Detail: localization.Message("", "framework.ox.callback")},
+		{Kind: "player", Name: "ESX.GetPlayerData", Detail: localization.Message("", "framework.ox.player")},
+		{Kind: "job", Name: "playerState.job", Detail: localization.Message("", "framework.ox.job")},
 	}},
 }
 

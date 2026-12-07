@@ -4,16 +4,32 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"syscall"
 
+	"github.com/FRFlo/lugo/localization"
 	"github.com/FRFlo/lugo/lsp"
 	"github.com/FRFlo/lugo/mcpserver"
 )
 
 // Version specifies the current build version of the Lugo binary.
 var Version = "dev"
+
+func parseCLI(args []string, name, locale string, output io.Writer) (string, int) {
+	flags := flag.NewFlagSet(name, flag.ContinueOnError)
+	flags.SetOutput(output)
+	flags.Usage = func() {
+		fmt.Fprintf(flags.Output(), localization.Message(locale, "cli.usage"), name)
+		localization.PrintFlagDefaults(flags, locale)
+	}
+	ci := flags.String("ci", "", localization.Message(locale, "cli.ci_help"))
+	if code := localization.ParseFlags(flags, args, locale); code >= 0 {
+		return "", code
+	}
+	return *ci, -1
+}
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "--mcp" {
@@ -22,7 +38,7 @@ func main() {
 			root = os.Args[2]
 		}
 		if len(os.Args) > 3 {
-			fmt.Fprintln(os.Stderr, "usage: lugo --mcp [workspace]")
+			fmt.Fprintln(os.Stderr, localization.Message(os.Getenv("LUGO_MCP_LOCALE"), "cli.mcp_usage"))
 			os.Exit(2)
 		}
 		if err := mcpserver.Run(root); err != nil {
@@ -31,15 +47,17 @@ func main() {
 		}
 		return
 	}
-	ciFlag := flag.String("ci", "", "Path to CI configuration JSON file")
-	flag.Parse()
+	ciFlag, exitCode := parseCLI(os.Args[1:], os.Args[0], os.Getenv("LUGO_MCP_LOCALE"), os.Stderr)
+	if exitCode >= 0 {
+		os.Exit(exitCode)
+	}
 
 	tel, err := lsp.InitTelemetry(Version)
 	if err != nil {
 		// We don't want to crash the LSP just because telemetry failed to init
 		// Initialization errors can contain a user-configured journal path, so do
 		// not expose their raw text on the process transport.
-		fmt.Fprintln(os.Stderr, "Telemetry initialization failed")
+		fmt.Fprintln(os.Stderr, localization.Message(os.Getenv("LUGO_MCP_LOCALE"), "cli.telemetry_failed"))
 	} else if tel != nil {
 		defer tel.Close()
 	}
@@ -56,9 +74,9 @@ func main() {
 
 	server := lsp.NewServer(Version)
 
-	if *ciFlag != "" {
+	if ciFlag != "" {
 		// os.Exit skips defers, so CI must explicitly flush and close telemetry.
-		code := server.RunCI(*ciFlag)
+		code := server.RunCI(ciFlag)
 		if tel != nil {
 			_ = tel.Flush()
 			tel.Close()

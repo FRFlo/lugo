@@ -35,10 +35,10 @@ func (s *Server) buildFiveMTrustBoundaryDiagnostics(doc *Document) {
 		h := doc.Tree.Nodes[handler]
 		handlersrc := source[h.Start:h.End]
 		if !fiveMHasSourceCheck(handlersrc) {
-			s.diagBuf = append(s.diagBuf, Diagnostic{Range: getNodeRange(doc.Tree, handler), Severity: SeverityWarning, Code: "fivem-event-missing-source-check", Message: "Server event handler does not check source before acting on client input."})
+			s.diagBuf = append(s.diagBuf, Diagnostic{Range: getNodeRange(doc.Tree, handler), Severity: SeverityWarning, Code: "fivem-event-missing-source-check", Message: s.message("trust.source-check")})
 		}
 		if !fiveMHasAuthorizationCheck(handlersrc) {
-			s.diagBuf = append(s.diagBuf, Diagnostic{Range: getNodeRange(doc.Tree, handler), Severity: SeverityWarning, Code: "fivem-event-missing-authorization", Message: "Server event handler has no recognizable authorization check."})
+			s.diagBuf = append(s.diagBuf, Diagnostic{Range: getNodeRange(doc.Tree, handler), Severity: SeverityWarning, Code: "fivem-event-missing-authorization", Message: s.message("trust.authorization")})
 		}
 
 		for _, param := range params {
@@ -53,7 +53,7 @@ func (s *Server) buildFiveMTrustBoundaryDiagnostics(doc *Document) {
 				}
 				prefix := source[h.Start:node.Start]
 				if !fiveMParameterValidated(prefix, param) {
-					s.diagBuf = append(s.diagBuf, Diagnostic{Range: getNodeRange(doc.Tree, id), Severity: SeverityWarning, Code: "fivem-event-untrusted-parameter", Message: "Untrusted server event parameter is used before validation."})
+					s.diagBuf = append(s.diagBuf, Diagnostic{Range: getNodeRange(doc.Tree, id), Severity: SeverityWarning, Code: "fivem-event-untrusted-parameter", Message: s.message("trust.untrusted-parameter")})
 				}
 			}
 		}

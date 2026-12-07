@@ -59,9 +59,9 @@ function registerMcp(vscode, context, getOptions) {
 			const syncDirs = Object.fromEntries(folders().map(item => [path.resolve(item.uri.fsPath), storeFor(item.uri.fsPath).dir]));
 			const endpoints = Object.fromEntries(folders().map(item => [path.resolve(item.uri.fsPath), bridgeFor(item)?.endpointFile]).filter(([, value]) => value));
 			const bridge = endpoints[path.resolve(folder.uri.fsPath)];
-			return { LUGO_MCP_TELEMETRY: options.telemetryEnabled === false ? "0" : "1", LUGO_MCP_OPTIONS: JSON.stringify(options), LUGO_MCP_WORKSPACE_FOLDERS: JSON.stringify(folders().map(item => item.uri.fsPath)), LUGO_MCP_UNTITLED_ROOT: path.resolve(folders()[0]?.uri.fsPath || folder.uri.fsPath), LUGO_MCP_SYNC_DIR: sync.dir, LUGO_MCP_SYNC_DIRS: JSON.stringify(syncDirs), LUGO_MCP_APPLY_ENDPOINTS: JSON.stringify(endpoints), ...(bridge ? { LUGO_MCP_APPLY_ENDPOINT: bridge } : {}) };
+			return { LUGO_MCP_LOCALE: vscode.env?.language || "en", LUGO_MCP_TELEMETRY: options.telemetryEnabled === false ? "0" : "1", LUGO_MCP_OPTIONS: JSON.stringify(options), LUGO_MCP_WORKSPACE_FOLDERS: JSON.stringify(folders().map(item => item.uri.fsPath)), LUGO_MCP_UNTITLED_ROOT: path.resolve(folders()[0]?.uri.fsPath || folder.uri.fsPath), LUGO_MCP_SYNC_DIR: sync.dir, LUGO_MCP_SYNC_DIRS: JSON.stringify(syncDirs), LUGO_MCP_APPLY_ENDPOINTS: JSON.stringify(endpoints), ...(bridge ? { LUGO_MCP_APPLY_ENDPOINT: bridge } : {}) };
 		} catch {
-			return { LUGO_MCP_TELEMETRY: "0", LUGO_MCP_OPTIONS: "{}" };
+			return { LUGO_MCP_LOCALE: vscode.env?.language || "en", LUGO_MCP_TELEMETRY: "0", LUGO_MCP_OPTIONS: "{}" };
 		}
 	};
 	context.subscriptions.push({ dispose: () => { for (const bridge of applyBridges.values()) void bridge.close(); applyBridges.clear(); } });

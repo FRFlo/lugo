@@ -84,7 +84,7 @@ func (s *Server) buildFiveMOALVectorDiagnostics(doc *Document) []Diagnostic {
 				Range:    getNodeRange(doc.Tree, argID),
 				Severity: SeverityWarning,
 				Code:     "fivem-oal-vector-argument",
-				Message:  fmt.Sprintf("This native expects separate numeric vector components, but use_experimental_fxv2_oal passes the vector as one argument. Pass its %s components explicitly.", fiveMVectorComponentNames(dimension)),
+				Message:  fmt.Sprintf(s.message("oal.vector"), fiveMVectorComponentNames(dimension)),
 			})
 		}
 	}

@@ -59,7 +59,7 @@ func (s *Server) handleCodeAction(req Request) {
 				seenIgnored[keyLine] = true
 
 				actions = append(actions, CodeAction{
-					Title: "Disable diagnostic '" + diag.Code + "' on this line",
+					Title: fmt.Sprintf(s.message("action.disable-line"), diag.Code),
 					Kind:  "quickfix",
 					Edit:  s.buildIgnoreDiagnosticEdit(uri, doc, diag.Range.Start.Line, diag.Code, false),
 				})
@@ -70,7 +70,7 @@ func (s *Server) handleCodeAction(req Request) {
 				seenIgnored[keyFile] = true
 
 				actions = append(actions, CodeAction{
-					Title: "Disable diagnostic '" + diag.Code + "' for this file",
+					Title: fmt.Sprintf(s.message("action.disable-file"), diag.Code),
 					Kind:  "quickfix",
 					Edit:  s.buildIgnoreDiagnosticEdit(uri, doc, diag.Range.Start.Line, diag.Code, true),
 				})
@@ -114,7 +114,7 @@ func (s *Server) handleCodeAction(req Request) {
 							}
 
 							actions = append(actions, CodeAction{
-								Title:       fmt.Sprintf("Rename to '%s'", newName),
+								Title:       fmt.Sprintf(s.message("action.rename"), newName),
 								Kind:        "quickfix",
 								Diagnostics: []Diagnostic{diag},
 								IsPreferred: true,
@@ -131,7 +131,7 @@ func (s *Server) handleCodeAction(req Request) {
 		case "undefined-global", "fivem-unknown-resource":
 			if suggestion, ok := diag.Data.(string); ok && suggestion != "" {
 				actions = append(actions, CodeAction{
-					Title:       fmt.Sprintf("Change to '%s'", suggestion),
+					Title:       fmt.Sprintf(s.message("action.change"), suggestion),
 					Kind:        "quickfix",
 					Diagnostics: []Diagnostic{diag},
 					IsPreferred: true,
@@ -149,7 +149,7 @@ func (s *Server) handleCodeAction(req Request) {
 			}
 		case "implicit-global":
 			actions = append(actions, CodeAction{
-				Title:       "Prefix variable with 'local'",
+				Title:       s.message("action.prefix-local"),
 				Kind:        "quickfix",
 				Diagnostics: []Diagnostic{diag},
 				IsPreferred: true,
@@ -196,7 +196,7 @@ func (s *Server) handleCodeAction(req Request) {
 					}
 
 					actions = append(actions, CodeAction{
-						Title:       fmt.Sprintf("Rename to '%s'", safeName),
+						Title:       fmt.Sprintf(s.message("action.rename"), safeName),
 						Kind:        "quickfix",
 						Diagnostics: []Diagnostic{diag},
 						IsPreferred: true,
@@ -216,7 +216,7 @@ func (s *Server) handleCodeAction(req Request) {
 		if fix, ok := s.fiveMQuickFix(doc, uri, diag); ok {
 			actions = append(actions, fix)
 		}
-		if fix, ok := luaDiagnosticQuickFix(doc, uri, diag); ok {
+		if fix, ok := luaDiagnosticQuickFix(doc, uri, diag, s.locale); ok {
 			actions = append(actions, fix)
 		}
 		if fix, ok := s.fiveMAssetCaseFix(doc, uri, diag); ok {
@@ -236,7 +236,7 @@ func (s *Server) handleCodeAction(req Request) {
 		}
 		actions = append(actions, s.fiveMCommandQuickFixes(doc, uri, diag)...)
 		actions = append(actions, s.fiveMConvarQuickFix(doc, uri, diag)...)
-		actions = append(actions, fiveMPerformanceQuickFixes(doc, uri, diag)...)
+		actions = append(actions, fiveMPerformanceQuickFixes(doc, uri, diag, s.locale)...)
 	}
 
 	allFixes := s.getSafeFixesForDocument(doc)
@@ -307,7 +307,7 @@ func (s *Server) handleCodeAction(req Request) {
 
 		if len(allEdits) > 0 {
 			actions = append(actions, CodeAction{
-				Title: "Apply all safe fixes in file",
+				Title: s.message("action.fix-all"),
 				Kind:  "source.fixAll",
 				Edit: &WorkspaceEdit{
 					Changes: map[string][]TextEdit{
@@ -346,11 +346,11 @@ func (s *Server) handleCodeAction(req Request) {
 				switch node.Kind {
 				case ast.KindIf:
 					targetIf = ast.NodeID(i)
-					condTitle = "Invert 'if' condition"
+					condTitle = s.message("action.invert-if")
 				case ast.KindElseIf:
-					condTitle = "Invert 'elseif' condition"
+					condTitle = s.message("action.invert-elseif")
 				case ast.KindWhile:
-					condTitle = "Invert 'while' condition"
+					condTitle = s.message("action.invert-while")
 				}
 
 				targetCond = node.Left
@@ -438,7 +438,7 @@ func (s *Server) handleCodeAction(req Request) {
 
 								if !innerHasElse {
 									targetNestedIf = curr
-									nestedIfTitle = "Merge nested 'if' statements"
+									nestedIfTitle = s.message("action.merge-if")
 								}
 							}
 						}
@@ -620,7 +620,7 @@ func (s *Server) handleCodeAction(req Request) {
 
 		if !hasElseIf && isSafe {
 			actions = append(actions, CodeAction{
-				Title:       "Convert to early returns (recursive)",
+				Title:       s.message("action.early-return"),
 				Kind:        "refactor.rewrite",
 				IsPreferred: false,
 				Data: map[string]any{
@@ -635,7 +635,7 @@ func (s *Server) handleCodeAction(req Request) {
 	// 3. Optimize table.insert
 	if targetTableInsert != ast.InvalidNode {
 		actions = append(actions, CodeAction{
-			Title:       "Optimize 'table.insert' to 't[#t+1]'",
+			Title:       s.message("action.table-insert"),
 			Kind:        "refactor.rewrite",
 			IsPreferred: true,
 			Data: map[string]any{
@@ -651,10 +651,10 @@ func (s *Server) handleCodeAction(req Request) {
 		methodNode := doc.Tree.Nodes[targetMethod]
 		nameNode := doc.Tree.Nodes[methodNode.Left]
 
-		title := "Convert to dot notation (.method)"
+		title := s.message("action.method-dot")
 
 		if nameNode.Kind == ast.KindMemberExpr {
-			title = "Convert to colon notation (:method)"
+			title = s.message("action.method-colon")
 		}
 
 		actions = append(actions, CodeAction{
@@ -686,7 +686,7 @@ func (s *Server) handleCodeAction(req Request) {
 	// 6. Split Multiple Assignment
 	if targetMultiAssign != ast.InvalidNode {
 		actions = append(actions, CodeAction{
-			Title:       "Split into multiple assignments",
+			Title:       s.message("action.split-assignments"),
 			Kind:        "refactor.rewrite",
 			IsPreferred: false,
 			Data: map[string]any{
@@ -700,7 +700,7 @@ func (s *Server) handleCodeAction(req Request) {
 	// 7. Swap If/Else Branches
 	if targetSwapIfElse != ast.InvalidNode {
 		actions = append(actions, CodeAction{
-			Title:       "Swap 'if' and 'else' branches",
+			Title:       s.message("action.swap-if-else"),
 			Kind:        "refactor.rewrite",
 			IsPreferred: false,
 			Data: map[string]any{
@@ -714,7 +714,7 @@ func (s *Server) handleCodeAction(req Request) {
 	// 8. Remove Redundant Parentheses
 	if targetParen != ast.InvalidNode {
 		actions = append(actions, CodeAction{
-			Title:       "Remove redundant parentheses",
+			Title:       s.message("action.remove-parentheses"),
 			Kind:        "refactor.rewrite",
 			IsPreferred: false,
 			Data: map[string]any{
@@ -728,7 +728,7 @@ func (s *Server) handleCodeAction(req Request) {
 	// 9. Convert for i=1, #t to ipairs
 	if targetForNum != ast.InvalidNode {
 		actions = append(actions, CodeAction{
-			Title:       "Convert to 'ipairs'",
+			Title:       s.message("action.ipairs"),
 			Kind:        "refactor.rewrite",
 			IsPreferred: false,
 			Data: map[string]any{
@@ -743,7 +743,7 @@ func (s *Server) handleCodeAction(req Request) {
 	// 10. Convert Index to Member
 	if targetIndexToMember != ast.InvalidNode {
 		actions = append(actions, CodeAction{
-			Title:       "Convert to dot notation",
+			Title:       s.message("action.dot"),
 			Kind:        "refactor.rewrite",
 			IsPreferred: false,
 			Data: map[string]any{
@@ -758,7 +758,7 @@ func (s *Server) handleCodeAction(req Request) {
 	// 11. Convert Member to Index
 	if targetMemberToIndex != ast.InvalidNode {
 		actions = append(actions, CodeAction{
-			Title:       "Convert to bracket notation",
+			Title:       s.message("action.bracket"),
 			Kind:        "refactor.rewrite",
 			IsPreferred: false,
 			Data: map[string]any{
@@ -1441,7 +1441,7 @@ func (s *Server) handleExecuteCommand(req Request) {
 					ID:     nextOutgoingRequestID(),
 					Method: "workspace/applyEdit",
 					Params: ApplyWorkspaceEditParams{
-						Label: "Ignore diagnostic",
+						Label: s.message("edit.ignore"),
 						Edit:  *edit,
 					},
 				})
@@ -1491,7 +1491,7 @@ func (s *Server) handleExecuteCommand(req Request) {
 				ID:     nextOutgoingRequestID(), // Fire and forget request ID
 				Method: "workspace/applyEdit",
 				Params: ApplyWorkspaceEditParams{
-					Label: "Apply safe fixes",
+					Label: s.message("edit.safe-fixes"),
 					Edit:  WorkspaceEdit{Changes: changes},
 				},
 			})
@@ -1527,7 +1527,7 @@ func (s *Server) handlePrepareRename(req Request) {
 			ID:  req.ID,
 			Error: ResponseError{
 				Code:    -32602,
-				Message: "Cannot rename this element.",
+				Message: s.message("rename.invalid"),
 			},
 		})
 
@@ -1733,7 +1733,7 @@ func (s *Server) fiveMQuickFix(doc *Document, uri string, diag Diagnostic) (Code
 		if match == "" {
 			return CodeAction{}, false
 		}
-		return s.fiveMReplacementAction(uri, diag, match, "Change export to '%s'"), true
+		return s.fiveMReplacementAction(uri, diag, match, s.message("action.change-export")), true
 	}
 
 	if diag.Code == "fivem-unknown-event" {
@@ -1751,7 +1751,7 @@ func (s *Server) fiveMQuickFix(doc *Document, uri string, diag Diagnostic) (Code
 	// Manifest path diagnostics must carry a checked, relative replacement.
 	if diag.Code == "fivem-manifest-path" || diag.Code == "fivem-manifest-missing-file" {
 		if replacement, ok := diag.Data.(string); ok && replacement != "" && !strings.HasPrefix(replacement, "@") && !strings.Contains(replacement, "..") && !strings.HasPrefix(replacement, "/") {
-			return s.fiveMReplacementAction(uri, diag, replacement, "Correct manifest path to '%s'"), true
+			return s.fiveMReplacementAction(uri, diag, replacement, s.message("action.correct-manifest-path")), true
 		}
 	}
 	return CodeAction{}, false
@@ -1961,7 +1961,7 @@ func (s *Server) getSafeFixesForDocument(doc *Document) []SafeFix {
 						Range:   s.getStatementRemovalRange(doc, nodeID),
 						NewText: "",
 					}},
-					Title: "Remove empty 'do' block",
+					Title: s.message("action.remove-empty-do"),
 				})
 			}
 		case ast.KindLocalAssign:
@@ -1998,7 +1998,7 @@ func (s *Server) getSafeFixesForDocument(doc *Document) []SafeFix {
 									Range:   getRange(doc.Tree, startOff, lastRhsNode.End),
 									NewText: "",
 								}},
-								Title: "Remove redundant values",
+								Title: s.message("action.remove-values"),
 							})
 						}
 					}
@@ -2023,7 +2023,7 @@ func (s *Server) getSafeFixesForDocument(doc *Document) []SafeFix {
 								Range:   s.getStatementRemovalRange(doc, nodeID),
 								NewText: "",
 							}},
-							Title: "Remove self-assignment",
+							Title: s.message("action.remove-self-assignment"),
 						})
 					}
 				}
@@ -2054,7 +2054,7 @@ func (s *Server) getSafeFixesForDocument(doc *Document) []SafeFix {
 									Range:   getRange(doc.Tree, startOff, lastRhsNode.End),
 									NewText: "",
 								}},
-								Title: "Remove redundant values",
+								Title: s.message("action.remove-values"),
 							})
 						}
 					}
@@ -2070,7 +2070,7 @@ func (s *Server) getSafeFixesForDocument(doc *Document) []SafeFix {
 						Range:   s.getStatementRemovalRange(doc, nodeID),
 						NewText: "",
 					}},
-					Title: "Remove unused local function",
+					Title: s.message("action.remove-local-function"),
 				})
 
 				unusedDefs[node.Left] = false
@@ -2115,7 +2115,7 @@ func (s *Server) getSafeFixesForDocument(doc *Document) []SafeFix {
 								Range:   getRange(doc.Tree, node.Start, node.Start+6),
 								NewText: "return;",
 							}},
-							Title: "Add ';' to fix ambiguous return",
+							Title: s.message("action.fix-ambiguous-return"),
 						})
 					}
 				}
@@ -2134,7 +2134,7 @@ func (s *Server) getSafeFixesForDocument(doc *Document) []SafeFix {
 										Range:   s.getStatementRemovalRange(doc, nodeID),
 										NewText: "",
 									}},
-									Title: "Remove redundant return",
+									Title: s.message("action.remove-return"),
 								})
 							}
 						}
@@ -2237,7 +2237,7 @@ func (s *Server) getSafeFixesForDocument(doc *Document) []SafeFix {
 									Range:   getRange(doc.Tree, startOff, doc.Tree.Nodes[lastArgID].End),
 									NewText: "",
 								}},
-								Title: "Remove redundant parameters",
+								Title: s.message("action.remove-redundant-parameters"),
 							})
 						}
 					}
@@ -2259,7 +2259,7 @@ func (s *Server) getSafeFixesForDocument(doc *Document) []SafeFix {
 							Range:   s.expandRemovalRange(doc, doc.Tree.Nodes[stmtID].Start, doc.Tree.Nodes[lastStmtID].End),
 							NewText: "",
 						}},
-						Title: "Remove unreachable code",
+						Title: s.message("action.remove-unreachable"),
 					})
 
 					break
@@ -2379,7 +2379,7 @@ func (s *Server) processListForFixes(doc *Document, nameListID, exprListID ast.N
 				*fixes = append(*fixes, SafeFix{
 					Coverage: coverage,
 					Edits:    edits,
-					Title:    "Remove unused assignment",
+					Title:    s.message("action.remove-assignment"),
 				})
 
 				return
@@ -2405,7 +2405,7 @@ func (s *Server) processListForFixes(doc *Document, nameListID, exprListID ast.N
 						*fixes = append(*fixes, SafeFix{
 							Coverage: coverage,
 							Edits:    edits,
-							Title:    "Remove unused assignment (keep function call)",
+							Title:    s.message("action.remove-assignment-keep-call"),
 						})
 
 						return
@@ -2469,10 +2469,10 @@ func (s *Server) processListForFixes(doc *Document, nameListID, exprListID ast.N
 
 			coverage = append(coverage, extraCoverage...)
 
-			title := "Remove unused variable"
+			title := s.message("action.remove-variable")
 
 			if len(coverage) > 1 {
-				title = "Remove unused variables"
+				title = s.message("action.remove-variables")
 			}
 
 			*fixes = append(*fixes, SafeFix{
@@ -2550,10 +2550,10 @@ func (s *Server) processParamsForFixes(doc *Document, funcExprID ast.NodeID, unu
 
 		endOff := doc.Tree.Nodes[lastDrop].End
 
-		title := "Remove unused parameter"
+		title := s.message("action.remove-parameter")
 
 		if len(coverage) > 1 {
-			title = "Remove unused parameters"
+			title = s.message("action.remove-parameters")
 		}
 
 		*fixes = append(*fixes, SafeFix{
@@ -2592,7 +2592,7 @@ func (s *Server) createRenameFix(doc *Document, id ast.NodeID) SafeFix {
 	return SafeFix{
 		Coverage: []ast.NodeID{id},
 		Edits:    edits,
-		Title:    fmt.Sprintf("Rename to '%s'", safeName),
+		Title:    fmt.Sprintf(s.message("action.rename"), safeName),
 	}
 }
 

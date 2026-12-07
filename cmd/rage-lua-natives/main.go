@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -13,12 +12,22 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/FRFlo/lugo/localization"
 )
 
 func main() {
-	outputDir := flag.String("out", filepath.Join("lsp", "stdlib"), "output directory")
-	games := flag.String("games", "", "comma-separated sources: gta,cfx")
-	flag.Parse()
+	locale := os.Getenv("LUGO_MCP_LOCALE")
+	flag.CommandLine = flag.NewFlagSet(os.Args[0], flag.ContinueOnError)
+	flag.CommandLine.Usage = func() {
+		fmt.Fprintf(flag.CommandLine.Output(), localization.Message(locale, "cli.usage"), os.Args[0])
+		localization.PrintFlagDefaults(flag.CommandLine, locale)
+	}
+	outputDir := flag.String("out", filepath.Join("lsp", "stdlib"), localization.Message(locale, "generator.output-help"))
+	games := flag.String("games", "", localization.Message(locale, "generator.games-help"))
+	if code := localization.ParseFlags(flag.CommandLine, os.Args[1:], locale); code >= 0 {
+		os.Exit(code)
+	}
 
 	if err := os.MkdirAll(*outputDir, 0o755); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -56,7 +65,7 @@ func addGameNatives(merged map[string][]nativeRecord, game GameType) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("fetch %s: %s", game.JSONURL(), resp.Status)
+		return fmt.Errorf(localization.Message(os.Getenv("LUGO_MCP_LOCALE"), "generator.fetch"), game.JSONURL(), resp.Status)
 	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxNativeResponseSize+1))
@@ -64,7 +73,7 @@ func addGameNatives(merged map[string][]nativeRecord, game GameType) error {
 		return err
 	}
 	if int64(len(body)) > maxNativeResponseSize {
-		return errors.New("native response exceeds maximum size")
+		return fmt.Errorf("%s", localization.Message(os.Getenv("LUGO_MCP_LOCALE"), "generator.response-size"))
 	}
 
 	var raw map[string]map[string]NativeDefinition

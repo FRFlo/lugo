@@ -83,7 +83,7 @@ func (s *server) applyToVSCodeBatch(ctx context.Context, files []vscodeApplyFile
 // caller may hold workspaceMu while it keeps authorization and writes atomic.
 func (s *server) applyToVSCodeBatchWithRoots(ctx context.Context, files []vscodeApplyFile, roots []string) (vscodeApplyResponse, error) {
 	if len(files) == 0 {
-		return vscodeApplyResponse{}, fmt.Errorf("VS Code apply batch is empty")
+		return vscodeApplyResponse{}, fmt.Errorf("%s", s.message("mcp.apply.empty"))
 	}
 	type rootBatch struct {
 		root     string
@@ -114,19 +114,19 @@ func (s *server) applyToVSCodeBatchWithRoots(ctx context.Context, files []vscode
 			return vscodeApplyResponse{}, fmt.Errorf("%s: %w", file.Path, err)
 		}
 		if root == "" {
-			return vscodeApplyResponse{}, fmt.Errorf("%s: path does not name a declared workspace folder", file.Path)
+			return vscodeApplyResponse{}, fmt.Errorf(s.message("mcp.apply.root"), file.Path)
 		}
 		relative := file.Path
 		if !isUntitledDocumentURI(file.Path) {
 			relative, err = filepath.Rel(root, path)
 			if err != nil || filepath.IsAbs(relative) || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-				return vscodeApplyResponse{}, fmt.Errorf("%s: invalid workspace-relative path", file.Path)
+				return vscodeApplyResponse{}, fmt.Errorf(s.message("mcp.apply.relative"), file.Path)
 			}
 			file.Path = filepath.ToSlash(relative)
 		}
 		key := filepath.Clean(path)
 		if seen[key] {
-			return vscodeApplyResponse{}, fmt.Errorf("workspace edit contains colliding paths")
+			return vscodeApplyResponse{}, fmt.Errorf("%s", s.message("mcp.apply.colliding"))
 		}
 		seen[key] = true
 		batch := byRoot[root]
@@ -141,7 +141,7 @@ func (s *server) applyToVSCodeBatchWithRoots(ctx context.Context, files []vscode
 		batch := byRoot[root]
 		endpoint, address, err := s.readVSCodeApplyEndpointForRoot(root)
 		if err != nil {
-			return vscodeApplyResponse{}, fmt.Errorf("workspace root %s: %w", root, err)
+			return vscodeApplyResponse{}, fmt.Errorf(s.message("mcp.apply.workspace_root"), root, err)
 		}
 		batch.endpoint, batch.address = endpoint, address
 	}
@@ -171,7 +171,7 @@ func (s *server) applyToVSCodeBatchWithRoots(ctx context.Context, files []vscode
 				fileResult.Path = "@" + s.declaredRootSelectorFromRoots(root, roots) + "/" + fileResult.Path
 				combined.Files = append(combined.Files, fileResult)
 			}
-			return combined, fmt.Errorf("VS Code apply stopped after root %s (%s); successful roots must be reconciled and this operation is not atomic across endpoints: %w", root, result.OperationID, err)
+			return combined, fmt.Errorf(s.message("mcp.apply.partial"), root, result.OperationID, err)
 		}
 		entry.Applied = true
 		combined.Operations = append(combined.Operations, entry)
@@ -192,7 +192,7 @@ func (s *server) applyToVSCodeBatchWithRoots(ctx context.Context, files []vscode
 func (s *server) applyToVSCodeEndpoint(ctx context.Context, files []vscodeApplyFile, endpoint vscodeApplyEndpoint, address string) (vscodeApplyResponse, error) {
 	var operationIDBytes [16]byte
 	if _, err := rand.Read(operationIDBytes[:]); err != nil {
-		return vscodeApplyResponse{}, fmt.Errorf("create apply operation id: %w", err)
+		return vscodeApplyResponse{}, fmt.Errorf(s.message("mcp.apply.create_id"), err)
 	}
 	operationID := fmt.Sprintf("%x", operationIDBytes)
 	transport := vscodeApplyTransport(address)
@@ -228,39 +228,39 @@ func (s *server) applyToVSCodeEndpoint(ctx context.Context, files []vscodeApplyF
 	defer response.Body.Close()
 	responseData, err := io.ReadAll(io.LimitReader(response.Body, 4097))
 	if err != nil {
-		return indeterminateVSCodeApply(operationID, fmt.Errorf("read response: %w", err))
+		return indeterminateVSCodeApply(operationID, fmt.Errorf(s.message("mcp.apply.read_response"), err))
 	}
 	if len(responseData) > 4096 {
-		return indeterminateVSCodeApply(operationID, fmt.Errorf("response exceeded size limit"))
+		return indeterminateVSCodeApply(operationID, fmt.Errorf("%s", s.message("mcp.apply.response_large")))
 	}
 	var result vscodeApplyResponse
 	if err := json.Unmarshal(responseData, &result); err != nil {
-		return indeterminateVSCodeApply(operationID, fmt.Errorf("invalid response: %w", err))
+		return indeterminateVSCodeApply(operationID, fmt.Errorf(s.message("mcp.apply.invalid_response"), err))
 	}
 	if response.StatusCode != http.StatusOK || !result.Applied {
 		message := strings.TrimSpace(result.Error)
 		if message == "" {
 			message = response.Status
 		}
-		return result, fmt.Errorf("VS Code rejected workspace edit: %s", message)
+		return result, fmt.Errorf(s.message("mcp.apply.rejected"), message)
 	}
 	if result.OperationID != operationID || result.State != "applied" {
-		return indeterminateVSCodeApply(operationID, fmt.Errorf("VS Code returned an unconfirmed state"))
+		return indeterminateVSCodeApply(operationID, fmt.Errorf("%s", s.message("mcp.apply.unconfirmed")))
 	}
 	if len(files) == 1 && len(result.Files) == 0 {
 		if result.Version <= files[0].Version || result.SourceHash != sourceHash([]byte(files[0].Text)) {
-			return result, fmt.Errorf("VS Code apply acknowledgement does not match the requested result")
+			return result, fmt.Errorf("%s", s.message("mcp.apply.ack_mismatch"))
 		}
 		return result, nil
 	}
 	if len(result.Files) != len(files) {
-		return indeterminateVSCodeApply(operationID, fmt.Errorf("VS Code apply acknowledgement has an incomplete file set"))
+		return indeterminateVSCodeApply(operationID, fmt.Errorf("%s", s.message("mcp.apply.ack_incomplete")))
 	}
 	seen := make(map[string]bool, len(files))
 	for i, file := range files {
 		ack := result.Files[i]
 		if ack.Path != file.Path || seen[ack.Path] || ack.Version <= file.Version || ack.SourceHash != sourceHash([]byte(file.Text)) {
-			return indeterminateVSCodeApply(operationID, fmt.Errorf("VS Code apply acknowledgement does not match file %q", file.Path))
+			return indeterminateVSCodeApply(operationID, fmt.Errorf(s.message("mcp.apply.ack_file"), file.Path))
 		}
 		seen[ack.Path] = true
 	}
@@ -268,7 +268,7 @@ func (s *server) applyToVSCodeEndpoint(ctx context.Context, files []vscodeApplyF
 }
 
 func indeterminateVSCodeApply(operationID string, cause error) (vscodeApplyResponse, error) {
-	return vscodeApplyResponse{OperationID: operationID, State: "indeterminate"}, fmt.Errorf("VS Code apply operation %s has indeterminate outcome; reconcile before retrying: %w", operationID, cause)
+	return vscodeApplyResponse{OperationID: operationID, State: "indeterminate"}, fmt.Errorf(message("mcp.apply.indeterminate"), operationID, cause)
 }
 
 func (s *server) readVSCodeApplyEndpoint() (vscodeApplyEndpoint, string, error) {
@@ -280,7 +280,7 @@ func (s *server) readVSCodeApplyEndpointForRoot(root string) (vscodeApplyEndpoin
 	if raw := os.Getenv("LUGO_MCP_APPLY_ENDPOINTS"); raw != "" {
 		var endpoints map[string]string
 		if err := json.Unmarshal([]byte(raw), &endpoints); err != nil {
-			return vscodeApplyEndpoint{}, "", fmt.Errorf("invalid VS Code apply endpoint mapping: %w", err)
+			return vscodeApplyEndpoint{}, "", fmt.Errorf(s.message("mcp.apply.mapping"), err)
 		}
 		canonical, err := canonicalSnapshotRoot(root)
 		if err != nil {
@@ -298,15 +298,15 @@ func (s *server) readVSCodeApplyEndpointForRoot(root string) (vscodeApplyEndpoin
 		endpointPath = os.Getenv("LUGO_MCP_APPLY_ENDPOINT")
 	}
 	if endpointPath == "" {
-		return vscodeApplyEndpoint{}, "", fmt.Errorf("VS Code apply bridge is unavailable")
+		return vscodeApplyEndpoint{}, "", fmt.Errorf("%s", s.message("mcp.apply.unavailable"))
 	}
 	dirInfo, err := os.Lstat(filepath.Dir(endpointPath))
 	if err != nil || !dirInfo.IsDir() || dirInfo.Mode()&os.ModeSymlink != 0 || dirInfo.Mode().Perm()&0077 != 0 {
-		return vscodeApplyEndpoint{}, "", fmt.Errorf("VS Code apply endpoint directory is not private")
+		return vscodeApplyEndpoint{}, "", fmt.Errorf("%s", s.message("mcp.apply.directory_private"))
 	}
 	info, err := os.Lstat(endpointPath)
 	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm()&0077 != 0 || info.Size() > 4096 {
-		return vscodeApplyEndpoint{}, "", fmt.Errorf("VS Code apply endpoint is missing or not private")
+		return vscodeApplyEndpoint{}, "", fmt.Errorf("%s", s.message("mcp.apply.endpoint_private"))
 	}
 	file, err := os.Open(endpointPath)
 	if err != nil {
@@ -315,22 +315,22 @@ func (s *server) readVSCodeApplyEndpointForRoot(root string) (vscodeApplyEndpoin
 	defer file.Close()
 	openedInfo, err := file.Stat()
 	if err != nil || !openedInfo.Mode().IsRegular() || !os.SameFile(info, openedInfo) {
-		return vscodeApplyEndpoint{}, "", fmt.Errorf("VS Code apply endpoint changed while opening")
+		return vscodeApplyEndpoint{}, "", fmt.Errorf("%s", s.message("mcp.apply.endpoint_changed"))
 	}
 	data, err := io.ReadAll(io.LimitReader(file, 4097))
 	if err != nil {
 		return vscodeApplyEndpoint{}, "", err
 	}
 	if len(data) > 4096 {
-		return vscodeApplyEndpoint{}, "", fmt.Errorf("VS Code apply endpoint exceeded size limit")
+		return vscodeApplyEndpoint{}, "", fmt.Errorf("%s", s.message("mcp.apply.endpoint_large"))
 	}
 	var endpoint vscodeApplyEndpoint
 	if err := json.Unmarshal(data, &endpoint); err != nil {
-		return vscodeApplyEndpoint{}, "", fmt.Errorf("invalid VS Code apply endpoint: %w", err)
+		return vscodeApplyEndpoint{}, "", fmt.Errorf(s.message("mcp.apply.endpoint_invalid"), err)
 	}
 	root, err = canonicalSnapshotRoot(root)
 	if err != nil || endpoint.Root != root || endpoint.Host != "127.0.0.1" || endpoint.Port < 1 || endpoint.Port > 65535 || len(endpoint.Token) < 32 {
-		return vscodeApplyEndpoint{}, "", fmt.Errorf("VS Code apply endpoint does not match this workspace")
+		return vscodeApplyEndpoint{}, "", fmt.Errorf("%s", s.message("mcp.apply.endpoint_workspace"))
 	}
 	address := net.JoinHostPort(endpoint.Host, fmt.Sprint(endpoint.Port))
 	return endpoint, address, nil

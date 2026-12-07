@@ -4,8 +4,26 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestFrenchServerConfigLineTooLong(t *testing.T) {
+	h := newFiveMFixtureHarnessWithoutIndex(t)
+	h.server.locale = "fr"
+	h.server.DiagFiveMServerConfig = true
+	h.writeWorkspaceFile("server.cfg", strings.Repeat("x", 1024*1024+1))
+	h.server.publishFiveMServerConfigDiagnostics()
+	var notification struct {
+		Params PublishDiagnosticsParams `json:"params"`
+	}
+	if err := json.Unmarshal(h.lastNotification("textDocument/publishDiagnostics"), &notification); err != nil {
+		t.Fatal(err)
+	}
+	if len(notification.Params.Diagnostics) != 1 || notification.Params.Diagnostics[0].Message != "la ligne de configuration dépasse la limite de 1 Mio" {
+		t.Fatalf("diagnostics = %#v", notification.Params.Diagnostics)
+	}
+}
 
 func TestFiveMServerConfigIncludesInOrder(t *testing.T) {
 	root := t.TempDir()

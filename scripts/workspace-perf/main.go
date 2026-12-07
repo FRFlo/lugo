@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/FRFlo/lugo/localization"
 	"github.com/FRFlo/lugo/lsp"
 )
 
@@ -21,13 +22,21 @@ func main() {
 }
 
 func run() int {
-	workspace := flag.String("workspace", "", "workspace root to index (required)")
-	profile := flag.String("cpuprofile", "", "write a Go CPU profile to this path")
-	profileSeconds := flag.Int("profile-seconds", 0, "stop CPU collection after this many seconds; zero collects through completion")
-	sarif := flag.String("sarif", "", "write diagnostics as SARIF to this path")
-	flag.Parse()
+	locale := os.Getenv("LUGO_MCP_LOCALE")
+	flag.CommandLine = flag.NewFlagSet(os.Args[0], flag.ContinueOnError)
+	flag.CommandLine.Usage = func() {
+		fmt.Fprintf(flag.CommandLine.Output(), localization.Message(locale, "cli.usage"), os.Args[0])
+		localization.PrintFlagDefaults(flag.CommandLine, locale)
+	}
+	workspace := flag.String("workspace", "", localization.Message(locale, "workspace-perf.workspace-help"))
+	profile := flag.String("cpuprofile", "", localization.Message(locale, "workspace-perf.profile-help"))
+	profileSeconds := flag.Int("profile-seconds", 0, localization.Message(locale, "workspace-perf.profile-seconds-help"))
+	sarif := flag.String("sarif", "", localization.Message(locale, "workspace-perf.sarif-help"))
+	if code := localization.ParseFlags(flag.CommandLine, os.Args[1:], locale); code >= 0 {
+		return code
+	}
 	if *workspace == "" {
-		fmt.Fprintln(os.Stderr, "-workspace is required")
+		fmt.Fprintln(os.Stderr, localization.Message(locale, "workspace-perf.workspace-required"))
 		return 2
 	}
 	if journal := telemetryJournalPath(); journal != "" {
@@ -90,7 +99,7 @@ func run() int {
 	// before creating the server and closes after CI has flushed its queue.
 	tel, err := lsp.InitTelemetry("workspace-perf")
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "Telemetry initialization failed")
+		fmt.Fprintln(os.Stderr, localization.Message(locale, "cli.telemetry_failed"))
 	} else if tel != nil {
 		defer tel.Close()
 	}
@@ -162,7 +171,7 @@ func ensureOutsideWorkspace(root, output string) error {
 		return err
 	}
 	if rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator))) {
-		return fmt.Errorf("output path %q must be outside workspace %q", resolvedOutput, resolvedRoot)
+		return fmt.Errorf(localization.Message(os.Getenv("LUGO_MCP_LOCALE"), "workspace-perf.output-outside"), resolvedOutput, resolvedRoot)
 	}
 	return nil
 }

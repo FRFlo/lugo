@@ -4,7 +4,11 @@
 import argparse
 import collections
 import json
+import pathlib
 import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from localization import configure_argparse, message
 
 
 def load_results(path):
@@ -18,9 +22,10 @@ def load_results(path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("baseline", help="baseline SARIF report")
-    parser.add_argument("candidate", help="candidate SARIF report")
+    configure_argparse()
+    parser = argparse.ArgumentParser(description=message("compare-sarif.description"))
+    parser.add_argument("baseline", help=message("compare-sarif.baseline"))
+    parser.add_argument("candidate", help=message("compare-sarif.candidate"))
     args = parser.parse_args()
 
     baseline = collections.Counter(load_results(args.baseline))

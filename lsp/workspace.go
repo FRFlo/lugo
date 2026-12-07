@@ -115,7 +115,7 @@ func (s *Server) handleDidOpen(req Request) {
 		s.publishDiagnostics(uri)
 	}
 
-	s.Log.Debugf("Opened document: %s\n", uri)
+	s.Log.Debugf(s.message("log.opened"), uri)
 }
 
 func (s *Server) handleDidChange(req Request) {
@@ -190,7 +190,7 @@ func (s *Server) handleDidChange(req Request) {
 			s.publishDiagnostics(uri)
 		}
 
-		s.Log.Debugf("Updated document: %s\n", uri)
+		s.Log.Debugf(s.message("log.updated"), uri)
 	}
 }
 
@@ -269,7 +269,7 @@ func (s *Server) handleDidClose(req Request) {
 		s.clearDocument(uri)
 	}
 
-	s.Log.Debugf("Closed document: %s\n", uri)
+	s.Log.Debugf(s.message("log.closed"), uri)
 }
 
 func (s *Server) handleDidChangeConfiguration(req Request) {
@@ -317,7 +317,7 @@ func (s *Server) updateParseErrorLimit(previous int) {
 				source, err = os.ReadFile(doc.Path)
 			}
 			if err != nil {
-				s.Log.Warnf("Cannot reload document to update parser errors %s: %v\n", uri, err)
+				s.Log.Warnf(s.message("log.reload_parser"), uri, err)
 				continue
 			}
 			// The source may have changed on disk since it was evicted. Rebuild
@@ -562,7 +562,7 @@ func (s *Server) handleReindex(req Request) {
 // not launch document readers or another refresh concurrently. All consumers
 // run only after the result channel closes and the workers stop mutating trees.
 func (s *Server) refreshWorkspace() {
-	s.Log.Println("Starting workspace re-index...")
+	s.Log.Println(s.message("log.reindex"))
 
 	telemetryCtx := WithTraceContext(context.Background(), s.trace)
 	RecordTelemetry(telemetryCtx, "lugo.workspace_index.start", map[string]any{})
@@ -613,7 +613,7 @@ func (s *Server) refreshWorkspace() {
 		// Notify client that indexing has started.
 		s.sendProgressNotification("indexing", WorkDoneProgressBegin{
 			Kind:        "begin",
-			Title:       "Lugo: Preparing workspace",
+			Title:       s.message("workspace.preparing"),
 			Cancellable: false,
 		})
 	}
@@ -670,13 +670,13 @@ func (s *Server) refreshWorkspace() {
 	s.indexEmbeddedStdlib(&pendingJobs, &unchanged)
 
 	for _, libPath := range s.LibraryPaths {
-		s.Log.Printf("Indexing external library: %s\n", libPath)
+		s.Log.Printf(s.message("log.index_library"), libPath)
 
 		workspaceScanComplete = s.indexWorkspace(libPath, &pendingJobs, &unchanged, &failed) && workspaceScanComplete
 	}
 
 	for _, wf := range s.WorkspaceFolders {
-		s.Log.Printf("Indexing workspace folder: %s\n", wf)
+		s.Log.Printf(s.message("log.index_folder"), wf)
 
 		workspaceScanComplete = s.indexWorkspace(wf, &pendingJobs, &unchanged, &failed) && workspaceScanComplete
 	}
@@ -684,7 +684,7 @@ func (s *Server) refreshWorkspace() {
 
 	s.sendProgressNotification("indexing", WorkDoneProgressReport{
 		Kind:    "report",
-		Message: fmt.Sprintf("Found %d files to process...", len(pendingJobs)),
+		Message: fmt.Sprintf(s.message("workspace.found"), len(pendingJobs)),
 	})
 
 	caches := s.openWorkspaceCaches()
@@ -859,7 +859,7 @@ func (s *Server) refreshWorkspace() {
 			if indexed%50 == 0 {
 				s.sendProgressNotification("indexing", WorkDoneProgressReport{
 					Kind:       "report",
-					Message:    fmt.Sprintf("Indexed %d files...", indexed),
+					Message:    fmt.Sprintf(s.message("workspace.indexed"), indexed),
 					Percentage: 0,
 				})
 			}
@@ -925,7 +925,7 @@ func (s *Server) refreshWorkspace() {
 			delete(s.ignoredOpenSources, uri)
 			delete(s.oversizedOpenFiles, uri)
 			if source == nil {
-				s.sendShowMessage(2, "Lugo: reopen an excluded oversized document to restore its current contents.")
+				s.sendShowMessage(2, s.message("workspace.reopen-oversized"))
 			} else if s.MaxFileSize > 0 && int64(len(source)) > s.MaxFileSize {
 				s.publishFileSizeDiagnostic(uri)
 			} else {
@@ -991,7 +991,7 @@ func (s *Server) refreshWorkspace() {
 		if doc.Tree.Source == nil {
 			source, err := os.ReadFile(doc.Path)
 			if err != nil {
-				s.Log.Warnf("Cannot reload reclassified document %s: %v\n", doc.Path, err)
+				s.Log.Warnf(s.message("log.reload_reclassified"), doc.Path, err)
 				continue
 			}
 			doc.Tree.Reset(source)
@@ -1012,23 +1012,23 @@ func (s *Server) refreshWorkspace() {
 	took := time.Since(start)
 
 	s.sendProgressNotification("indexing", WorkDoneProgressReport{
-		Kind: "report", Message: "Analyzing workspace diagnostics...",
+		Kind: "report", Message: s.message("workspace.analyzing"),
 	})
 
-	s.Log.Printf("Re-indexed workspace in %s (indexed=%d, unchanged=%d, failed=%d)\n", took, indexed, unchanged, failed)
+	s.Log.Printf(s.message("log.reindexed"), took, indexed, unchanged, failed)
 
 	s.publishWorkspaceDiagnostics(func(done, total int) {
 		s.sendProgressNotification("indexing", WorkDoneProgressReport{
-			Kind: "report", Message: fmt.Sprintf("Analyzing diagnostics: %d/%d files", done, total),
+			Kind: "report", Message: fmt.Sprintf(s.message("workspace.analyzing-count"), done, total),
 		})
 	})
 
 	took = time.Since(start)
 	s.sendProgressNotification("indexing", WorkDoneProgressEnd{
-		Kind: "end", Message: fmt.Sprintf("Workspace ready in %s", took.Round(time.Millisecond)),
+		Kind: "end", Message: fmt.Sprintf(s.message("workspace.ready"), took.Round(time.Millisecond)),
 	})
 
-	s.Log.Printf("Total time taken for %d bytes: %s\n", total, took)
+	s.Log.Printf(s.message("log.total_time"), total, took)
 }
 
 func deduplicateIndexJobs(jobs []*IndexJob) []*IndexJob {
@@ -1098,7 +1098,7 @@ func (s *Server) indexWorkspace(rootPathOrURI string, pendingJobs *[]*IndexJob, 
 	}
 	if _, err := stat(path); err != nil {
 		if os.IsNotExist(err) {
-			s.Log.Warnf("%q not found\n", path)
+			s.Log.Warnf(s.message("log.path-not-found"), path)
 			return true
 		}
 		*failed++
@@ -1201,7 +1201,7 @@ func (s *Server) indexWorkspace(rootPathOrURI string, pendingJobs *[]*IndexJob, 
 
 				if statErr == nil {
 					if fileStat.Size() > s.MaxFileSize {
-						s.Log.Warnf("Skipping huge file %s (%d bytes)\n", fullPath, fileStat.Size())
+						s.Log.Warnf(s.message("log.skip_large"), fullPath, fileStat.Size())
 
 						continue
 					}
@@ -1263,7 +1263,7 @@ func (s *Server) publishFileSizeDiagnostic(uri string) {
 		Range:    Range{},
 		Severity: SeverityError,
 		Code:     "file-too-large",
-		Message:  fmt.Sprintf("Document exceeds the maximum file size of %d bytes.", s.MaxFileSize),
+		Message:  fmt.Sprintf(s.message("file.too-large"), s.MaxFileSize),
 	}
 
 	if s.IsCI {
@@ -2180,7 +2180,7 @@ func documentPublicFacts(doc *Document) uint64 {
 func (s *Server) indexEmbeddedStdlib(pendingJobs *[]*IndexJob, unchanged *int) {
 	entries, err := stdlibFS.ReadDir("stdlib")
 	if err != nil {
-		s.Log.Warnf("Failed to read embedded stdlib: %v\n", err)
+		s.Log.Warnf(s.message("log.read_stdlib"), err)
 
 		return
 	}

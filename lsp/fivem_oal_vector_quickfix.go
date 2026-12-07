@@ -83,7 +83,7 @@ func (s *Server) oalVectorQuickFix(doc *Document, uri string, diag Diagnostic) (
 				}
 			}
 			name := string(src[arg.Start:arg.End])
-			return CodeAction{Title: "Pass vector3 components explicitly", Kind: "quickfix", Diagnostics: []Diagnostic{diag}, IsPreferred: true, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: diag.Range, NewText: name + ".x, " + name + ".y, " + name + ".z"}}}}}, true
+			return CodeAction{Title: s.message("action.oal-vector"), Kind: "quickfix", Diagnostics: []Diagnostic{diag}, IsPreferred: true, Edit: &WorkspaceEdit{Changes: map[string][]TextEdit{uri: {{Range: diag.Range, NewText: name + ".x, " + name + ".y, " + name + ".z"}}}}}, true
 		}
 	}
 	return CodeAction{}, false

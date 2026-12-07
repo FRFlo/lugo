@@ -3,8 +3,18 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestWorkspaceGuardFrench(t *testing.T) {
+	t.Setenv("LUGO_MCP_LOCALE", "fr")
+	root := t.TempDir()
+	err := ensureOutsideWorkspace(root, filepath.Join(root, "report.sarif"))
+	if err == nil || !strings.Contains(err.Error(), "doit être en dehors de l’espace de travail") {
+		t.Fatalf("localized error = %v", err)
+	}
+}
 
 func TestTelemetryJournalPathAndWorkspaceGuard(t *testing.T) {
 	workspace := t.TempDir()

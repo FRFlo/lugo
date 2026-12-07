@@ -3,6 +3,7 @@ package lsp
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"iter"
 	"slices"
 	"strings"
@@ -849,7 +850,7 @@ func (s *Server) handleDocumentSymbol(req Request) {
 
 				name := ast.String(doc.Source()[keyNode.Start:keyNode.End])
 				if name == "" {
-					name = "<error>"
+					name = s.message("symbol.error")
 				}
 
 				kind := SymbolKindField
@@ -897,7 +898,7 @@ func (s *Server) handleDocumentSymbol(req Request) {
 
 			name := ast.String(doc.Source()[nameNode.Start:nameNode.End])
 			if name == "" {
-				name = "<error>"
+				name = s.message("symbol.error")
 			}
 
 			kind := SymbolKindFunction
@@ -944,7 +945,7 @@ func (s *Server) handleDocumentSymbol(req Request) {
 
 					name := ast.String(doc.Source()[lNode.Start:lNode.End])
 					if name == "" {
-						name = "<error>"
+						name = s.message("symbol.error")
 					}
 
 					switch rNode.Kind {
@@ -1046,7 +1047,7 @@ func (s *Server) handleDocumentSymbol(req Request) {
 
 				switch argNode.Kind {
 				case ast.KindFunctionExpr:
-					paramName := "callback"
+					paramName := s.message("symbol.callback")
 
 					// Attempt to map the argument back to the function's parameter list
 					if targetFuncID != ast.InvalidNode && targetDoc != nil {
@@ -1072,9 +1073,9 @@ func (s *Server) handleDocumentSymbol(req Request) {
 						}
 					}
 
-					name := "(anonymous function)"
+					name := s.message("symbol.anonymous")
 					if funcName != "" {
-						name = paramName + " in " + funcName
+						name = fmt.Sprintf(s.message("symbol.callback-in"), paramName, funcName)
 					}
 
 					var selRange Range
@@ -1125,7 +1126,7 @@ func (s *Server) handleDocumentSymbol(req Request) {
 						walk(exprNode.Right, &children)
 
 						*out = append(*out, DocumentSymbol{
-							Name:           "(return function)",
+							Name:           s.message("symbol.return-function"),
 							Kind:           SymbolKindFunction,
 							Range:          getNodeRange(doc.Tree, exprID),
 							SelectionRange: selRange,

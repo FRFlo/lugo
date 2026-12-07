@@ -1,0 +1,70 @@
+{
+  "Manifeste de ressource FiveM": {
+    "prefix": "fxmanifest",
+    "body": [
+      "fx_version '${1:cerulean}'",
+      "game '${2:gta5}'",
+      "lua54 'yes'",
+      "",
+      "${3:client_script '${4:client.lua}'}${0}"
+    ],
+    "description": "Créer un manifeste de ressource FiveM fxmanifest.lua"
+  },
+  "Enregistrer un événement réseau": {
+    "prefix": "RegisterNetEvent",
+    "body": [
+      "RegisterNetEvent('${1:resource:event}', function(${2})",
+      "\t${3}",
+      "end)${0}"
+    ],
+    "description": "Enregistrer un événement réseau avec un gestionnaire intégré"
+  },
+  "Ajouter un gestionnaire d’événement": {
+    "prefix": "AddEventHandler",
+    "body": [
+      "AddEventHandler('${1:resource:event}', function(${2})",
+      "\t${3}",
+      "end)${0}"
+    ],
+    "description": "Ajouter un gestionnaire à un événement local ou enregistré"
+  },
+  "Créer un thread": {
+    "prefix": "CreateThread",
+    "body": [
+      "CreateThread(function()",
+      "\t${1}",
+      "end)${0}"
+    ],
+    "description": "Démarrer un thread de script FiveM"
+  },
+  "Déclencher un événement serveur": {
+    "prefix": "TriggerServerEvent",
+    "body": [
+      "TriggerServerEvent('${1:resource:event}'${2:, ...})"
+    ],
+    "description": "Envoyer un événement d’un client au serveur"
+  },
+  "Déclencher un événement client": {
+    "prefix": "TriggerClientEvent",
+    "body": [
+      "TriggerClientEvent('${1:resource:event}', ${2:source}${3:, ...})"
+    ],
+    "description": "Envoyer un événement du serveur à un client"
+  },
+  "Enregistrer une commande": {
+    "prefix": "RegisterCommand",
+    "body": [
+      "RegisterCommand('${1:command}', function(${2:source}, args, rawCommand)",
+      "\t${3}",
+      "end, ${4:false})"
+    ],
+    "description": "Enregistrer une commande de chat FiveM"
+  },
+  "Obtenir les coordonnées d’une entité": {
+    "prefix": "GetEntityCoords",
+    "body": [
+      "local ${1:coords} = GetEntityCoords(${2:PlayerPedId()})"
+    ],
+    "description": "Obtenir les coordonnées d’une entité"
+  }
+}

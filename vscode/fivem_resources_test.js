@@ -4,6 +4,8 @@ const path = require("node:path");
 const os = require("node:os");
 const vm = require("node:vm");
 const { parseManifest, renderResource, discoverResources } = require("./fivem_resources");
+const { createTranslator } = require("./localization");
+const t = createTranslator();
 
 async function test(name, fn) {
 	try { await fn(); console.log(`ok - ${name}`); }
@@ -42,7 +44,7 @@ test("shows workspace loading in the resource view and status bar until diagnost
 	assert.ok(body);
 	const resourceView = {};
 	const workspaceStatus = { show() { this.visible = true; }, hide() { this.visible = false; } };
-	const update = vm.runInNewContext(`progress => {${body}\n}`, { resourceView, workspaceStatus });
+	const update = vm.runInNewContext(`progress => {${body}\n}`, { resourceView, workspaceStatus, t });
 	update({ kind: "begin" });
 	assert.equal(workspaceStatus.visible, true);
 	assert.match(resourceView.description, /Loading/);
@@ -264,11 +266,12 @@ test("new manifests are recognized locally only at a single workspace root", asy
 		path, vscode: { workspace: { get workspaceFolders() { return folders; } } },
 		resourceDiscoveries: 0, resourceDisposed: false,
 		resourceProvider: { resources: [], addManifest: async (_path, knownRoot) => { roots.push(knownRoot); return knownRoot; } },
-		resourceStatus: { show() {} },
+		resourceStatus: { show() {} }, t: createTranslator("fr"),
 	};
 	const add = vm.runInNewContext(`${body}\naddKnownManifests`, sandbox);
 	const uri = { fsPath: path.join(folders[0].uri.fsPath, "fxmanifest.lua") };
 	assert.equal(await add([uri]), true);
+	assert.equal(sandbox.resourceStatus.text, "$(server) FiveM : 0 ressources");
 	folders = [...folders, { uri: { fsPath: path.join(os.tmpdir(), "other") } }];
 	assert.equal(await add([uri]), false);
 	assert.deepEqual(roots, [true, false]);
@@ -285,12 +288,13 @@ test("a delayed delete notification reconciles a recreated manifest", async () =
 		this.removedManifests.add(name);
 	} };
 	const sandbox = {
-		path, resourceProvider, resourceDiscoveries: 0, resourceStatus: { show() {} },
+		path, resourceProvider, resourceDiscoveries: 0, resourceStatus: { show() {} }, t: createTranslator("fr"),
 		fs: { promises: { stat: async () => { if (!exists) throw Object.assign(new Error("missing"), { code: "ENOENT" }); return {}; } } },
 		scheduleResourceRefresh: () => { refreshes++; },
 	};
 	const remove = vm.runInNewContext(`${body}\nremoveKnownManifests`, sandbox);
 	assert.equal(remove([{ fsPath: manifest }]), true);
+	assert.equal(sandbox.resourceStatus.text, "$(server) FiveM : 0 ressources");
 	await new Promise(resolve => setImmediate(resolve));
 	assert.equal(refreshes, 0);
 	exists = true;
@@ -338,7 +342,7 @@ test("automatic refresh requests during discovery coalesce into one follow-up sc
 	let statusShows = 0;
 	const sandbox = {
 		resourceProvider: { refresh: () => { scans++; return new Promise(resolve => pending.push(resolve)); }, updateDiagnostics() {} },
-		resourceStatus: { show() { statusShows++; } }, telemetry: undefined, elapsedMilliseconds: () => 0,
+		resourceStatus: { show() { statusShows++; } }, telemetry: undefined, elapsedMilliseconds: () => 0, t,
 		setTimeout: callback => { const id = ++timerID; timers.set(id, callback); return id; },
 		clearTimeout: id => timers.delete(id),
 	};

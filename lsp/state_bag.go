@@ -73,14 +73,14 @@ func (s *Server) buildFiveMStateBagDiagnostics(doc *Document) []Diagnostic {
 	for _, use := range reads {
 		canonical := strings.ToLower(use.key)
 		if _, ok := writes[canonical]; !ok {
-			diags = append(diags, Diagnostic{Range: getNodeRange(doc.Tree, use.node), Severity: SeverityWarning, Code: "fivem-state-bag-missing-key", Message: fmt.Sprintf("State bag key '%s' is read but never written.", use.key)})
+			diags = append(diags, Diagnostic{Range: getNodeRange(doc.Tree, use.node), Severity: SeverityWarning, Code: "fivem-state-bag-missing-key", Message: fmt.Sprintf(s.message("state.missing"), use.key)})
 		} else if writeNames[canonical] != use.key {
-			diags = append(diags, Diagnostic{Range: getNodeRange(doc.Tree, use.node), Severity: SeverityWarning, Code: "fivem-state-bag-inconsistent-key", Message: fmt.Sprintf("State bag key '%s' differs from the indexed key '%s'.", use.key, writeNames[canonical])})
+			diags = append(diags, Diagnostic{Range: getNodeRange(doc.Tree, use.node), Severity: SeverityWarning, Code: "fivem-state-bag-inconsistent-key", Message: fmt.Sprintf(s.message("state.inconsistent"), use.key, writeNames[canonical])})
 		}
 	}
 	for _, use := range handlers {
 		if _, ok := writes[strings.ToLower(use.key)]; !ok {
-			diags = append(diags, Diagnostic{Range: getNodeRange(doc.Tree, use.node), Severity: SeverityWarning, Code: "fivem-state-bag-unknown-key", Message: fmt.Sprintf("State bag change handler references unknown key '%s'.", use.key)})
+			diags = append(diags, Diagnostic{Range: getNodeRange(doc.Tree, use.node), Severity: SeverityWarning, Code: "fivem-state-bag-unknown-key", Message: fmt.Sprintf(s.message("state.unknown"), use.key)})
 		}
 	}
 	return diags

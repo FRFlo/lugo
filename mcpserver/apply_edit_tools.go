@@ -25,7 +25,7 @@ type workspacePendingEdit struct {
 func (s *server) registerApplyEditTools(m *mcp.Server) {
 	s.tool(m, &mcp.Tool{
 		Name:         "lugo_apply_workspace_edit",
-		Description:  "Apply validated workspace edits to saved files or open buffers. Requires each sourceHash and, for open buffers, the current version. Untitled buffers are routed to the first workspace folder in multi-root workspaces.",
+		Description:  s.message("mcp.description.lugo_apply_workspace_edit"),
 		InputSchema:  schema(`{"type":"object","required":["edits"],"properties":{"edits":{"type":"array","minItems":1,"items":{"type":"object","required":["path","sourceHash","edits"],"properties":{"path":{"type":"string"},"sourceHash":{"type":"string","minLength":1},"version":{"type":"integer","minimum":0},"edits":{"type":"array","items":{"type":"object","required":["range","newText"],"properties":{"range":{"type":"object","required":["start","end"],"properties":{"start":{"type":"object","required":["line","character"],"properties":{"line":{"type":"integer","minimum":0},"character":{"type":"integer","minimum":0}}},"end":{"type":"object","required":["line","character"],"properties":{"line":{"type":"integer","minimum":0},"character":{"type":"integer","minimum":0}}}}},"newText":{"type":"string"}}}}}}}}}`),
 		OutputSchema: schema(`{"type":"object","required":["applied","files"]}`),
 	}, s.applyWorkspaceEdit)
@@ -33,20 +33,20 @@ func (s *server) registerApplyEditTools(m *mcp.Server) {
 
 func (s *server) applyWorkspaceEdit(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	if req == nil || req.Params == nil {
-		return nil, fmt.Errorf("edits are required")
+		return nil, fmt.Errorf("%s", s.message("mcp.edit.required"))
 	}
 	var args struct {
 		Edits []workspaceFileEdits `json:"edits"`
 	}
 	if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
-		return nil, fmt.Errorf("invalid workspace edit: %w", err)
+		return nil, fmt.Errorf(s.message("mcp.edit.invalid"), err)
 	}
 	if len(args.Edits) == 0 {
-		return nil, fmt.Errorf("at least one edit is required")
+		return nil, fmt.Errorf("%s", s.message("mcp.edit.empty"))
 	}
 	for _, file := range args.Edits {
 		if strings.TrimSpace(file.SourceHash) == "" {
-			return nil, fmt.Errorf("%s: sourceHash is required", file.Path)
+			return nil, fmt.Errorf(s.message("mcp.edit.hash-required"), file.Path)
 		}
 	}
 
@@ -68,12 +68,12 @@ func (s *server) applyWorkspaceEdit(ctx context.Context, req *mcp.CallToolReques
 	raw, _ := json.Marshal(validation.StructuredContent)
 	if err := json.Unmarshal(raw, &checked); err != nil || !checked.Valid {
 		if err != nil {
-			return nil, fmt.Errorf("read workspace edit validation: %w", err)
+			return nil, fmt.Errorf(s.message("mcp.edit.validation-read"), err)
 		}
-		return nil, fmt.Errorf("workspace edit rejected: %s", strings.Join(checked.Errors, "; "))
+		return nil, fmt.Errorf(s.message("mcp.edit.rejected"), strings.Join(checked.Errors, "; "))
 	}
 	if len(checked.Files) != len(args.Edits) {
-		return nil, fmt.Errorf("workspace edit validation returned an incomplete file set")
+		return nil, fmt.Errorf("%s", s.message("mcp.edit.incomplete"))
 	}
 
 	pendingFiles := make([]workspacePendingEdit, 0, len(args.Edits))
@@ -91,9 +91,9 @@ func (s *server) applyWorkspaceEdit(ctx context.Context, req *mcp.CallToolReques
 	if err := json.Unmarshal(raw, &checked); err != nil || !checked.Valid {
 		s.workspaceMu.Unlock()
 		if err != nil {
-			return nil, fmt.Errorf("read workspace edit validation: %w", err)
+			return nil, fmt.Errorf(s.message("mcp.edit.validation-read"), err)
 		}
-		return nil, fmt.Errorf("workspace edit rejected: %s", strings.Join(checked.Errors, "; "))
+		return nil, fmt.Errorf(s.message("mcp.edit.rejected"), strings.Join(checked.Errors, "; "))
 	}
 	state := s.overlayState()
 	for i, file := range args.Edits {
@@ -114,17 +114,17 @@ func (s *server) applyWorkspaceEdit(ctx context.Context, req *mcp.CallToolReques
 		if version, open := state.versions[key]; open {
 			if file.Version == nil || *file.Version != version {
 				s.workspaceMu.Unlock()
-				return nil, fmt.Errorf("%s: open buffer version mismatch", file.Path)
+				return nil, fmt.Errorf(s.message("mcp.edit.buffer-version"), file.Path)
 			}
 			doc := s.workspace.Documents[uri]
 			if doc == nil || doc.Tree == nil {
 				s.workspaceMu.Unlock()
-				return nil, fmt.Errorf("%s: open buffer is not indexed", file.Path)
+				return nil, fmt.Errorf(s.message("mcp.edit.buffer-not-indexed"), file.Path)
 			}
 			original := doc.Source()
 			if sourceHash(original) != file.SourceHash {
 				s.workspaceMu.Unlock()
-				return nil, fmt.Errorf("%s: buffer changed after validation", file.Path)
+				return nil, fmt.Errorf(s.message("mcp.edit.buffer-changed"), file.Path)
 			}
 			pendingFiles = append(pendingFiles, workspacePendingEdit{path: path, relative: file.Path, uri: uri, original: original, replacement: []byte(checked.Files[i].Preview), version: version, overlay: true})
 			continue
@@ -133,18 +133,18 @@ func (s *server) applyWorkspaceEdit(ctx context.Context, req *mcp.CallToolReques
 			if snapshotDoc, imported := importedUntitledDocument(s, uri); imported {
 				if file.Version == nil || *file.Version != snapshotDoc.version {
 					s.workspaceMu.Unlock()
-					return nil, fmt.Errorf("%s: VS Code buffer version mismatch", file.Path)
+					return nil, fmt.Errorf(s.message("mcp.edit.vscode-version"), file.Path)
 				}
 				indexed := s.workspace.Documents[uri]
 				if indexed == nil || indexed.Tree == nil || sourceHash(indexed.Source()) != file.SourceHash {
 					s.workspaceMu.Unlock()
-					return nil, fmt.Errorf("%s: VS Code buffer changed after validation", file.Path)
+					return nil, fmt.Errorf(s.message("mcp.edit.vscode-changed"), file.Path)
 				}
 				pendingFiles = append(pendingFiles, workspacePendingEdit{path: path, relative: file.Path, uri: uri, original: []byte(snapshotDoc.text), replacement: []byte(checked.Files[i].Preview), version: snapshotDoc.version, overlay: true, vscode: true})
 				continue
 			}
 			s.workspaceMu.Unlock()
-			return nil, fmt.Errorf("%s: untitled buffer is not synchronized from VS Code", file.Path)
+			return nil, fmt.Errorf(s.message("mcp.edit.untitled-unsynced"), file.Path)
 		}
 		root := declaredRootContaining(path, declaredRoots)
 		relative, relErr := filepath.Rel(root, path)
@@ -153,12 +153,12 @@ func (s *server) applyWorkspaceEdit(ctx context.Context, req *mcp.CallToolReques
 				if doc, open := rootState.files[filepath.ToSlash(relative)]; open {
 					if file.Version == nil || *file.Version != doc.version {
 						s.workspaceMu.Unlock()
-						return nil, fmt.Errorf("%s: VS Code buffer version mismatch", file.Path)
+						return nil, fmt.Errorf(s.message("mcp.edit.vscode-version"), file.Path)
 					}
 					indexed := s.workspace.Documents[s.workspace.MCPDocumentURI(path)]
 					if indexed == nil || indexed.Tree == nil || sourceHash(indexed.Source()) != file.SourceHash {
 						s.workspaceMu.Unlock()
-						return nil, fmt.Errorf("%s: VS Code buffer changed after validation", file.Path)
+						return nil, fmt.Errorf(s.message("mcp.edit.vscode-changed"), file.Path)
 					}
 					pendingFiles = append(pendingFiles, workspacePendingEdit{path: path, relative: file.Path, uri: uri, original: []byte(doc.text), replacement: []byte(checked.Files[i].Preview), version: doc.version, overlay: true, vscode: true})
 					continue
@@ -172,7 +172,7 @@ func (s *server) applyWorkspaceEdit(ctx context.Context, req *mcp.CallToolReques
 		}
 		if !info.Mode().IsRegular() {
 			s.workspaceMu.Unlock()
-			return nil, fmt.Errorf("%s: edit target must be a regular file", file.Path)
+			return nil, fmt.Errorf(s.message("mcp.edit.regular-file"), file.Path)
 		}
 		original, err := os.ReadFile(path)
 		if err != nil {
@@ -181,7 +181,7 @@ func (s *server) applyWorkspaceEdit(ctx context.Context, req *mcp.CallToolReques
 		}
 		if sourceHash(original) != file.SourceHash {
 			s.workspaceMu.Unlock()
-			return nil, fmt.Errorf("%s: source changed after validation", file.Path)
+			return nil, fmt.Errorf(s.message("mcp.edit.source-changed"), file.Path)
 		}
 		pendingFiles = append(pendingFiles, workspacePendingEdit{path: path, relative: file.Path, original: original, replacement: []byte(checked.Files[i].Preview), mode: info.Mode().Perm()})
 	}
@@ -196,7 +196,7 @@ func (s *server) applyWorkspaceEdit(ctx context.Context, req *mcp.CallToolReques
 		key := filepath.Clean(file.path)
 		if seenPaths[key] {
 			s.workspaceMu.Unlock()
-			return nil, fmt.Errorf("workspace edit contains colliding paths; no file was changed")
+			return nil, fmt.Errorf("%s", s.message("mcp.edit.collisions"))
 		}
 		seenPaths[key] = true
 	}
@@ -229,7 +229,7 @@ func (s *server) applyWorkspaceEdit(ctx context.Context, req *mcp.CallToolReques
 			}
 			if version != file.version {
 				s.workspaceMu.Unlock()
-				return nil, fmt.Errorf("%s: open buffer version changed before apply", file.relative)
+				return nil, fmt.Errorf(s.message("mcp.edit.version-before-apply"), file.relative)
 			}
 		}
 		var vscodeAcks map[string]vscodeApplyFileResult
@@ -272,7 +272,7 @@ func (s *server) applyWorkspaceEdit(ctx context.Context, req *mcp.CallToolReques
 						}
 						params, _ := json.Marshal(map[string]any{"textDocument": map[string]any{"uri": s.workspace.MCPDocumentURI(file.path), "version": result.Version}, "contentChanges": []any{map[string]string{"text": string(file.replacement)}}})
 						if notifyErr := s.workspace.MCPNotifyContext(ctx, "textDocument/didChange", params); notifyErr != nil {
-							err = fmt.Errorf("partial VS Code apply acknowledged for %s but local reconciliation failed: %w; original apply error: %v", file.relative, notifyErr, err)
+							err = fmt.Errorf(s.message("mcp.edit.partial-vscode"), file.relative, notifyErr, err)
 							break
 						}
 						rootState := s.snapshotStateForRoot(root)
@@ -287,7 +287,7 @@ func (s *server) applyWorkspaceEdit(ctx context.Context, req *mcp.CallToolReques
 				}
 				s.workspaceMu.Unlock()
 				operations, _ := json.Marshal(ack.Operations)
-				return nil, fmt.Errorf("%w; cross-endpoint VS Code batches are not atomic; per-root operations: %s; reconcile indeterminate roots before retrying", applyMixedEditFailure(applied, "VS Code buffers", err), operations)
+				return nil, fmt.Errorf(s.message("mcp.edit.non-atomic-batches"), applyMixedEditFailure(applied, s.message("mcp.edit.vscode-buffers"), err), operations)
 			}
 			vscodeAcks = make(map[string]vscodeApplyFileResult, len(ack.Files))
 			for _, result := range ack.Files {
@@ -320,7 +320,7 @@ func (s *server) applyWorkspaceEdit(ctx context.Context, req *mcp.CallToolReques
 			params, _ := json.Marshal(map[string]any{"textDocument": map[string]any{"uri": file.uri, "version": version}, "contentChanges": []any{map[string]string{"text": string(file.replacement)}}})
 			if err := s.workspace.MCPNotifyContext(ctx, "textDocument/didChange", params); err != nil {
 				s.workspaceMu.Unlock()
-				err = fmt.Errorf("outcome indeterminate: %w", err)
+				err = fmt.Errorf(s.message("mcp.edit.indeterminate"), err)
 				return nil, applyMixedEditFailure(applied, file.relative, err)
 			}
 			if file.vscode {
@@ -362,7 +362,7 @@ func (s *server) applyWorkspaceEdit(ctx context.Context, req *mcp.CallToolReques
 		}
 		if sourceHash(current) != sourceHash(file.original) {
 			s.workspaceMu.Unlock()
-			return applyEditFailure(applied, file.relative, fmt.Errorf("source changed before write"))
+			return applyEditFailure(applied, file.relative, fmt.Errorf("%s", s.message("mcp.edit.source-before-write")))
 		}
 		tmp, err := os.CreateTemp(filepath.Dir(file.path), ".lugo-edit-*")
 		if err != nil {
@@ -391,7 +391,7 @@ func (s *server) applyWorkspaceEdit(ctx context.Context, req *mcp.CallToolReques
 			_ = os.Remove(tmpName)
 			s.workspaceMu.Unlock()
 			if err == nil {
-				err = fmt.Errorf("source changed before write")
+				err = fmt.Errorf("%s", s.message("mcp.edit.source-before-write"))
 			}
 			return applyEditFailure(applied, file.relative, err)
 		}
@@ -404,7 +404,7 @@ func (s *server) applyWorkspaceEdit(ctx context.Context, req *mcp.CallToolReques
 	}
 	s.workspaceMu.Unlock()
 	if _, err := s.reindex(ctx, nil); err != nil {
-		return nil, fmt.Errorf("workspace files applied (%s), but reindex failed: %w", strings.Join(applied, ", "), err)
+		return nil, fmt.Errorf(s.message("mcp.edit.reindex-failed"), strings.Join(applied, ", "), err)
 	}
 	result, _ := json.Marshal(map[string]any{"applied": true, "files": applied, "atomic": false})
 	return structuredResult(string(result)), nil
@@ -412,7 +412,7 @@ func (s *server) applyWorkspaceEdit(ctx context.Context, req *mcp.CallToolReques
 
 func applyEditFailure(applied []string, path string, err error) (*mcp.CallToolResult, error) {
 	if len(applied) > 0 {
-		return nil, fmt.Errorf("apply stopped at %s: %w; already applied files: %s (multi-file edits are not atomic)", path, err, strings.Join(applied, ", "))
+		return nil, fmt.Errorf(message("mcp.edit.partial-files"), path, err, strings.Join(applied, ", "))
 	}
 	return nil, fmt.Errorf("%s: %w", path, err)
 }
@@ -426,13 +426,13 @@ func (s *server) applyMixedSavedFilesLocked(ctx context.Context, files []workspa
 		if pathErr != nil || filepath.Clean(resolved) != filepath.Clean(file.path) {
 			s.workspaceMu.Unlock()
 			if pathErr == nil {
-				pathErr = fmt.Errorf("mutation path changed before write")
+				pathErr = fmt.Errorf("%s", s.message("mcp.edit.mutation-changed"))
 			}
 			return applyEditFailure(applied, file.relative, pathErr)
 		}
 		current, err := os.ReadFile(file.path)
 		if err == nil && sourceHash(current) != sourceHash(file.original) {
-			err = fmt.Errorf("source changed before write")
+			err = fmt.Errorf("%s", s.message("mcp.edit.source-before-write"))
 		}
 		if err == nil {
 			var tmp *os.File
@@ -453,7 +453,7 @@ func (s *server) applyMixedSavedFilesLocked(ctx context.Context, files []workspa
 					if readErr != nil {
 						err = readErr
 					} else if sourceHash(current) != sourceHash(file.original) {
-						err = fmt.Errorf("source changed before write")
+						err = fmt.Errorf("%s", s.message("mcp.edit.source-before-write"))
 					}
 				}
 				if err == nil {
@@ -472,7 +472,7 @@ func (s *server) applyMixedSavedFilesLocked(ctx context.Context, files []workspa
 	}
 	s.workspaceMu.Unlock()
 	if _, err := s.reindex(ctx, nil); err != nil {
-		return nil, fmt.Errorf("workspace edit outcome: files changed: %s; reindex failed: %w (multi-file edits are not atomic)", strings.Join(applied, ", "), err)
+		return nil, fmt.Errorf(s.message("mcp.edit.mixed-reindex"), strings.Join(applied, ", "), err)
 	}
 	result, _ := json.Marshal(map[string]any{"applied": true, "files": applied, "atomic": false})
 	return structuredResult(string(result)), nil
@@ -482,5 +482,5 @@ func applyMixedEditFailure(applied []string, path string, err error) error {
 	if len(applied) == 0 {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	return fmt.Errorf("%s: %w; files changed: %s (multi-file edits are not atomic)", path, err, strings.Join(applied, ", "))
+	return fmt.Errorf(message("mcp.edit.mixed-partial"), path, err, strings.Join(applied, ", "))
 }

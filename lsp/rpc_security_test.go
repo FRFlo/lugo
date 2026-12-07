@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -107,5 +109,27 @@ func TestReadMessageRejectsOversizedHeaderLine(t *testing.T) {
 	input := "X-Header: " + strings.Repeat("x", 8192) + "\r\nContent-Length: 5\r\n\r\nhello"
 	if _, err := ReadMessage(bufio.NewReader(strings.NewReader(input))); err == nil {
 		t.Fatal("ReadMessage() error = nil, want oversized-header error")
+	}
+}
+
+func TestReadMessageLocalizedErrors(t *testing.T) {
+	for _, tc := range []struct{ header, want string }{
+		{"Content-Length: nope\r\n\r\n", "longueur de contenu invalide"},
+		{"Content-Length: 104857601\r\n\r\n", "message trop volumineux : 104857601 octets"},
+		{"\r\n", "longueur de contenu absente"},
+	} {
+		_, err := readMessage(bufio.NewReader(strings.NewReader(tc.header)), "fr")
+		if err == nil || err.Error() != tc.want {
+			t.Fatalf("header %q: error = %v", tc.header, err)
+		}
+	}
+	_, err := readMessage(bufio.NewReader(strings.NewReader("Content-Length: 18446744073709551616\r\n\r\n")), "fr")
+	var numberError *strconv.NumError
+	if !errors.As(err, &numberError) || !strings.Contains(err.Error(), "longueur de contenu invalide") {
+		t.Fatalf("overflow error = %v", err)
+	}
+	_, err = ReadMessage(bufio.NewReader(strings.NewReader("Content-Length: nope\r\n\r\n")))
+	if err == nil || err.Error() != "invalid content length" {
+		t.Fatalf("public default error = %v", err)
 	}
 }

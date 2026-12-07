@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/FRFlo/lugo/ast"
+	"github.com/FRFlo/lugo/localization"
 )
 
 const DefaultGlobalIndexMaxMemory uint64 = 256 * 1024 * 1024
@@ -2122,7 +2123,7 @@ func cycleDiagnostics(cycles [][]ResourceURI) []Diagnostic {
 		diagnostics = append(diagnostics, Diagnostic{
 			Severity: SeverityWarning,
 			Code:     "fivem-circular-dependency",
-			Message:  "Circular FiveM resource dependency detected; indexing will continue with the cycle broken: " + strings.Join(parts, " -> "),
+			Message:  localization.Message("en", "resource.cycle-prefix") + strings.Join(parts, " -> "),
 		})
 	}
 

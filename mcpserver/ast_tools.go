@@ -8,6 +8,7 @@ import (
 	"sort"
 
 	"github.com/FRFlo/lugo/ast"
+	"github.com/FRFlo/lugo/localization"
 	"github.com/FRFlo/lugo/lsp"
 	"github.com/FRFlo/lugo/parser"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -46,8 +47,8 @@ type astEditFileResult struct {
 }
 
 func (s *server) registerASTTools(m *mcp.Server) {
-	s.tool(m, &mcp.Tool{Name: "lugo_ast_inspect", Description: "Inspect the syntax tree node at a UTF-16 position; node IDs are valid only for the returned source snapshot.", InputSchema: schema(`{"type":"object","required":["path","line","character"],"properties":{"path":{"type":"string"},"line":{"type":"integer","minimum":0},"character":{"type":"integer","minimum":0}}}`)}, s.astInspect)
-	s.tool(m, &mcp.Tool{Name: "lugo_ast_edit", Description: "Plan syntax-aware AST edits and return a validated WorkspaceEdit preview without writing files.", InputSchema: schema(`{"type":"object","oneOf":[{"required":["path","sourceHash","operations"]},{"required":["files"]}],"properties":{"path":{"type":"string"},"sourceHash":{"type":"string"},"sourceVersion":{"type":"integer","minimum":0},"operations":{"type":"array","items":{"$ref":"#/$defs/operation"}},"files":{"type":"array","minItems":1,"items":{"type":"object","required":["path","sourceHash","operations"],"properties":{"path":{"type":"string"},"sourceHash":{"type":"string"},"sourceVersion":{"type":"integer","minimum":0},"operations":{"type":"array","items":{"$ref":"#/$defs/operation"}}}}}},"$defs":{"operation":{"type":"object","required":["nodeId","operation"],"properties":{"nodeId":{"type":"integer","minimum":1},"operation":{"enum":["replace","delete","insertBefore","insertAfter"]},"text":{"type":"string"}}}}}`)}, s.astEdit)
+	s.tool(m, &mcp.Tool{Name: "lugo_ast_inspect", Description: s.message("mcp.description.lugo_ast_inspect"), InputSchema: schema(`{"type":"object","required":["path","line","character"],"properties":{"path":{"type":"string"},"line":{"type":"integer","minimum":0},"character":{"type":"integer","minimum":0}}}`)}, s.astInspect)
+	s.tool(m, &mcp.Tool{Name: "lugo_ast_edit", Description: s.message("mcp.description.lugo_ast_edit"), InputSchema: schema(`{"type":"object","oneOf":[{"required":["path","sourceHash","operations"]},{"required":["files"]}],"properties":{"path":{"type":"string"},"sourceHash":{"type":"string"},"sourceVersion":{"type":"integer","minimum":0},"operations":{"type":"array","items":{"$ref":"#/$defs/operation"}},"files":{"type":"array","minItems":1,"items":{"type":"object","required":["path","sourceHash","operations"],"properties":{"path":{"type":"string"},"sourceHash":{"type":"string"},"sourceVersion":{"type":"integer","minimum":0},"operations":{"type":"array","items":{"$ref":"#/$defs/operation"}}}}}},"$defs":{"operation":{"type":"object","required":["nodeId","operation"],"properties":{"nodeId":{"type":"integer","minimum":1},"operation":{"enum":["replace","delete","insertBefore","insertAfter"]},"text":{"type":"string"}}}}}`)}, s.astEdit)
 }
 
 // astDocumentLocked returns a document whose tree and source are stable while
@@ -60,7 +61,7 @@ func (s *server) astDocumentLocked(path string) (string, string, *lsp.Document, 
 	}
 	doc := s.workspace.Documents[uri]
 	if doc == nil || doc.Tree == nil {
-		return "", "", nil, false, fmt.Errorf("Lua document is not indexed: %s", path)
+		return "", "", nil, false, fmt.Errorf(message("mcp.ast.not_indexed"), path)
 	}
 	_, overlay := s.overlayState().versions[key]
 	if !overlay && isUntitledDocumentURI(uri) {
@@ -73,7 +74,7 @@ func (s *server) astDocumentLocked(path string) (string, string, *lsp.Document, 
 			return "", "", nil, false, readErr
 		}
 		if sourceHash(disk) != sourceHash(source) {
-			return "", "", nil, false, fmt.Errorf("indexed source is stale; reindex before inspecting or editing")
+			return "", "", nil, false, fmt.Errorf("%s", message("mcp.ast.stale"))
 		}
 	}
 	return uri, sourceHash(source), doc, overlay, nil
@@ -85,7 +86,7 @@ func (s *server) astInspect(_ context.Context, req *mcp.CallToolRequest) (*mcp.C
 		return nil, err
 	}
 	if args.Line < 0 || args.Character < 0 {
-		return nil, fmt.Errorf("line and character must be non-negative")
+		return nil, fmt.Errorf("%s", message("mcp.ast.position_negative"))
 	}
 	s.workspaceMu.RLock()
 	defer s.workspaceMu.RUnlock()
@@ -95,15 +96,15 @@ func (s *server) astInspect(_ context.Context, req *mcp.CallToolRequest) (*mcp.C
 	}
 	tree := doc.Tree
 	if args.Line >= len(tree.LineOffsets) {
-		return nil, fmt.Errorf("position outside document")
+		return nil, fmt.Errorf("%s", message("mcp.ast.position_outside"))
 	}
 	offset := tree.Offset(uint32(args.Line), uint32(args.Character))
 	if line, _ := tree.Position(offset); int(line) != args.Line {
-		return nil, fmt.Errorf("position outside document")
+		return nil, fmt.Errorf("%s", message("mcp.ast.position_outside"))
 	}
 	id := tree.NodeAt(offset)
 	if id == ast.InvalidNode {
-		return nil, fmt.Errorf("no syntax node at position")
+		return nil, fmt.Errorf("%s", message("mcp.ast.no_node"))
 	}
 	return astJSONResult(map[string]any{"sourceHash": hash, "sourceVersion": s.astVersionLocked(args.Path, overlay), "node": astNodeJSON(tree, id)})
 }
@@ -195,12 +196,12 @@ func (s *server) astEdit(_ context.Context, req *mcp.CallToolRequest) (*mcp.Call
 			return nil, err
 		}
 		if file.SourceHash == "" || hash != file.SourceHash {
-			return nil, fmt.Errorf("source snapshot mismatch for %s", file.Path)
+			return nil, fmt.Errorf(message("mcp.ast.snapshot_mismatch"), file.Path)
 		}
 		if overlay {
 			version := s.astVersionLocked(file.Path, true).(int)
 			if file.SourceVersion == nil || *file.SourceVersion != version {
-				return nil, fmt.Errorf("open buffer version mismatch for %s", file.Path)
+				return nil, fmt.Errorf(message("mcp.ast.version_mismatch"), file.Path)
 			}
 		}
 		tree := doc.Tree
@@ -211,7 +212,7 @@ func (s *server) astEdit(_ context.Context, req *mcp.CallToolRequest) (*mcp.Call
 		byteEdits := make([]byteEdit, 0, len(file.Operations))
 		for _, op := range file.Operations {
 			if op.NodeID == 0 || int(op.NodeID) >= len(tree.Nodes) {
-				return nil, fmt.Errorf("invalid node ID %d for %s", op.NodeID, file.Path)
+				return nil, fmt.Errorf(message("mcp.ast.invalid_node"), op.NodeID, file.Path)
 			}
 			n := tree.Nodes[op.NodeID]
 			e := byteEdit{start: n.Start, end: n.End, text: op.Text}
@@ -224,7 +225,7 @@ func (s *server) astEdit(_ context.Context, req *mcp.CallToolRequest) (*mcp.Call
 			case "insertAfter":
 				e.start = e.end
 			default:
-				return nil, fmt.Errorf("unsupported AST operation %q", op.Operation)
+				return nil, fmt.Errorf(message("mcp.ast.unsupported_operation"), op.Operation)
 			}
 			byteEdits = append(byteEdits, e)
 		}
@@ -236,7 +237,7 @@ func (s *server) astEdit(_ context.Context, req *mcp.CallToolRequest) (*mcp.Call
 		})
 		for i := 1; i < len(byteEdits); i++ {
 			if byteEdits[i].start < byteEdits[i-1].end || (byteEdits[i].start == byteEdits[i-1].start && byteEdits[i].end == byteEdits[i-1].end) {
-				return nil, fmt.Errorf("overlapping AST operations in %s", file.Path)
+				return nil, fmt.Errorf(message("mcp.ast.overlap"), file.Path)
 			}
 		}
 		preview := append([]byte(nil), tree.Source...)
@@ -248,7 +249,7 @@ func (s *server) astEdit(_ context.Context, req *mcp.CallToolRequest) (*mcp.Call
 		p := parser.New(preview, checkTree, 100)
 		p.Parse()
 		if len(p.Errors) > 0 {
-			return nil, fmt.Errorf("AST edits produce invalid Lua in %s: %s", file.Path, p.Errors[0].Message)
+			return nil, fmt.Errorf(message("mcp.ast.invalid_lua"), file.Path, localization.ParserMessage(os.Getenv("LUGO_MCP_LOCALE"), p.Errors[0].Message))
 		}
 		textEdits := make([]lsp.TextEdit, 0, len(byteEdits))
 		for _, e := range byteEdits {

@@ -158,7 +158,7 @@ func (s *Server) buildFiveMConvarDiagnostics(doc *Document) []Diagnostic {
 			}
 			nameValue, nameType, ok := convarLiteral(doc, callArgument(doc, call, 0))
 			if ok && nameValue != "" && nameType == "string" {
-				out = append(out, Diagnostic{Range: getNodeRange(doc.Tree, callArgument(doc, call, 0)), Severity: SeverityWarning, Code: "fivem-convar-scope", Message: fmt.Sprintf("%s may only be used from a server script.", name)})
+				out = append(out, Diagnostic{Range: getNodeRange(doc.Tree, callArgument(doc, call, 0)), Severity: SeverityWarning, Code: "fivem-convar-scope", Message: fmt.Sprintf(s.message("convar.scope"), name)})
 			}
 		}
 	}
@@ -177,16 +177,16 @@ func (s *Server) buildFiveMConvarDiagnostics(doc *Document) []Diagnostic {
 		}
 		entries := known[strings.ToLower(use.name)]
 		if len(entries) == 0 {
-			out = append(out, Diagnostic{Range: getNodeRange(use.doc.Tree, use.node), Severity: SeverityWarning, Code: "fivem-convar-unknown", Message: fmt.Sprintf("Convar '%s' is read without a known declaration.", use.name)})
+			out = append(out, Diagnostic{Range: getNodeRange(use.doc.Tree, use.node), Severity: SeverityWarning, Code: "fivem-convar-unknown", Message: fmt.Sprintf(s.message("convar.unknown"), use.name)})
 			continue
 		}
 		for _, entry := range entries {
 			if entry.typeName != "" && use.typeName != "string" && entry.typeName != use.typeName {
-				out = append(out, Diagnostic{Range: getNodeRange(use.doc.Tree, use.node), Severity: SeverityWarning, Code: "fivem-convar-type-conflict", Message: fmt.Sprintf("Convar '%s' is read as %s but declared as %s.", use.name, use.typeName, entry.typeName)})
+				out = append(out, Diagnostic{Range: getNodeRange(use.doc.Tree, use.node), Severity: SeverityWarning, Code: "fivem-convar-type-conflict", Message: fmt.Sprintf(s.message("convar.type"), use.name, use.typeName, entry.typeName)})
 				break
 			}
 			if use.def != "" && entry.def != "" && use.def != entry.def {
-				out = append(out, Diagnostic{Range: getNodeRange(use.doc.Tree, use.node), Severity: SeverityWarning, Code: "fivem-convar-default-conflict", Message: fmt.Sprintf("Convar '%s' has conflicting defaults (%q and %q).", use.name, use.def, entry.def)})
+				out = append(out, Diagnostic{Range: getNodeRange(use.doc.Tree, use.node), Severity: SeverityWarning, Code: "fivem-convar-default-conflict", Message: fmt.Sprintf(s.message("convar.default"), use.name, use.def, entry.def)})
 				break
 			}
 		}
@@ -206,7 +206,7 @@ func (s *Server) buildFiveMConvarDiagnostics(doc *Document) []Diagnostic {
 		for _, entry := range entries[1:] {
 			if (first.typeName != "" && entry.typeName != "" && first.typeName != entry.typeName) || (first.def != "" && entry.def != "" && first.def != entry.def) {
 				if entry.doc == doc {
-					out = append(out, Diagnostic{Range: getNodeRange(entry.doc.Tree, entry.node), Severity: SeverityWarning, Code: "fivem-convar-conflict", Message: fmt.Sprintf("Convar '%s' has conflicting declarations.", name)})
+					out = append(out, Diagnostic{Range: getNodeRange(entry.doc.Tree, entry.node), Severity: SeverityWarning, Code: "fivem-convar-conflict", Message: fmt.Sprintf(s.message("convar.conflict"), name)})
 				}
 				break
 			}

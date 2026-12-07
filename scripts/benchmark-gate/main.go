@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+
+	"github.com/FRFlo/lugo/localization"
 )
 
 func main() {
@@ -24,6 +26,7 @@ func main() {
 }
 
 func checkBenchmarks(output string) error {
+	locale := os.Getenv("LUGO_MCP_LOCALE")
 	names := [...]string{"BenchmarkLexer-", "BenchmarkParser-"}
 	var seen [len(names)]bool
 	for _, line := range strings.Split(output, "\n") {
@@ -36,21 +39,21 @@ func checkBenchmarks(output string) error {
 				continue
 			}
 			if len(fields) < 3 || fields[len(fields)-1] != "allocs/op" {
-				return fmt.Errorf("%s: missing allocs/op result", name)
+				return fmt.Errorf(localization.Message(locale, "benchmark.missing-allocations"), name)
 			}
 			allocs, err := strconv.Atoi(fields[len(fields)-2])
 			if err != nil {
-				return fmt.Errorf("%s: invalid allocs/op: %w", name, err)
+				return fmt.Errorf(localization.Message(locale, "benchmark.invalid-allocations"), name, err)
 			}
 			if allocs != 0 {
-				return fmt.Errorf("%s: %d allocs/op, want 0", name, allocs)
+				return fmt.Errorf(localization.Message(locale, "benchmark.nonzero-allocations"), name, allocs)
 			}
 			seen[i] = true
 		}
 	}
 	for i, name := range names {
 		if !seen[i] {
-			return fmt.Errorf("%s was not reported", strings.TrimSuffix(name, "-"))
+			return fmt.Errorf(localization.Message(locale, "benchmark.not-reported"), strings.TrimSuffix(name, "-"))
 		}
 	}
 	return nil

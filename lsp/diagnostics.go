@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/FRFlo/lugo/ast"
+	"github.com/FRFlo/lugo/localization"
 	"github.com/FRFlo/lugo/token"
 )
 
@@ -165,20 +166,20 @@ func (s *Server) buildFiveMAssetInventoryDiagnostics(doc *Document) []Diagnostic
 			switch issue.Kind {
 			case FiveMAssetIssueMissing:
 				code = "fivem-asset-missing"
-				message = fmt.Sprintf("Asset %q was not found in this resource.", issue.Path)
+				message = fmt.Sprintf(s.message("asset-missing"), issue.Path)
 			case FiveMAssetIssueEmptyGlob:
 				code = "fivem-asset-empty-glob"
 				if issue.Path == "" {
-					message = "Asset path is empty."
+					message = s.message("asset-empty")
 				} else {
-					message = fmt.Sprintf("Asset glob %q matches no files in this resource.", issue.Path)
+					message = fmt.Sprintf(s.message("asset-empty-glob"), issue.Path)
 				}
 			case FiveMAssetIssuePathTraversal:
 				code = "fivem-asset-path-traversal"
-				message = fmt.Sprintf("Asset path %q must not traverse outside the resource.", issue.Path)
+				message = fmt.Sprintf(s.message("asset-traversal"), issue.Path)
 			case FiveMAssetIssueCaseMismatch:
 				code = "fivem-asset-case-mismatch"
-				message = fmt.Sprintf("Asset path %q differs from the filesystem only by letter case.", issue.Path)
+				message = fmt.Sprintf(s.message("asset-case"), issue.Path)
 			}
 			out = append(out, Diagnostic{Range: entry.ValueRange, Severity: SeverityWarning, Code: code, Message: message})
 		}
@@ -215,23 +216,27 @@ func (s *Server) buildFiveMResourceGraphDiagnostics(doc *Document) []Diagnostic 
 			continue
 		}
 		if dep == identity {
-			out = append(out, Diagnostic{Range: entry.ValueRange, Severity: SeverityWarning, Code: "fivem-self-dependency", Message: fmt.Sprintf("Resource '%s' depends on itself.", identity)})
+			out = append(out, Diagnostic{Range: entry.ValueRange, Severity: SeverityWarning, Code: "fivem-self-dependency", Message: fmt.Sprintf(s.message("self-dependency"), identity)})
 			continue
 		}
 		if target := s.FiveMResourceGraph.ByName[dep]; target == nil {
 			providers := s.FiveMResourceGraph.ByProvide[dep]
 			switch len(providers) {
 			case 0:
-				out = append(out, Diagnostic{Range: entry.ValueRange, Severity: SeverityWarning, Code: "fivem-missing-dependency", Message: fmt.Sprintf("Resource dependency '%s' was not found.", dep)})
+				out = append(out, Diagnostic{Range: entry.ValueRange, Severity: SeverityWarning, Code: "fivem-missing-dependency", Message: fmt.Sprintf(s.message("missing-dependency"), dep)})
 			default:
 				if len(providers) > 1 {
-					out = append(out, Diagnostic{Range: entry.ValueRange, Severity: SeverityWarning, Code: "fivem-ambiguous-dependency", Message: fmt.Sprintf("Resource dependency '%s' is provided by multiple resources.", dep)})
+					out = append(out, Diagnostic{Range: entry.ValueRange, Severity: SeverityWarning, Code: "fivem-ambiguous-dependency", Message: fmt.Sprintf(s.message("ambiguous-dependency"), dep)})
 				}
 			}
 		}
 		for _, graphDiag := range graphDiags {
 			if graphDiag.Code == "fivem-circular-dependency" && strings.Contains(graphDiag.Message, string(identity)) && strings.Contains(graphDiag.Message, dep) {
 				graphDiag.Range = entry.ValueRange
+				prefix := localization.Message("en", "resource.cycle-prefix")
+				if strings.HasPrefix(graphDiag.Message, prefix) {
+					graphDiag.Message = s.message("resource.cycle-prefix") + strings.TrimPrefix(graphDiag.Message, prefix)
+				}
 				out = append(out, graphDiag)
 				break
 			}
@@ -278,7 +283,7 @@ func (s *Server) buildFiveMResourceExportContractDiagnostics(doc *Document) []Di
 					out = append(out, Diagnostic{
 						Range: entry.ValueRange, Severity: SeverityWarning,
 						Code:    "fivem-duplicate-export",
-						Message: fmt.Sprintf("Export '%s' is declared more than once in resource '%s'.", entry.Value, res.Name),
+						Message: fmt.Sprintf(s.message("duplicate-export-declaration"), entry.Value, res.Name),
 					})
 				}
 				seen[entry.Value] = true
@@ -287,7 +292,7 @@ func (s *Server) buildFiveMResourceExportContractDiagnostics(doc *Document) []Di
 					out = append(out, Diagnostic{
 						Range: entry.ValueRange, Severity: SeverityWarning,
 						Code:    "fivem-export-missing-implementation",
-						Message: fmt.Sprintf("Resource '%s' declares export '%s' but no implementation was found.", res.Name, entry.Value),
+						Message: fmt.Sprintf(s.message("export-missing-implementation"), res.Name, entry.Value),
 					})
 				}
 			}
@@ -304,14 +309,14 @@ func (s *Server) buildFiveMResourceExportContractDiagnostics(doc *Document) []Di
 			out = append(out, Diagnostic{
 				Range: getNodeRange(doc.Tree, exp.NodeID), Severity: SeverityWarning,
 				Code:    "fivem-duplicate-export",
-				Message: fmt.Sprintf("Export '%s' is implemented more than once in resource '%s'.", exp.Name, res.Name),
+				Message: fmt.Sprintf(s.message("duplicate-export-implementation"), exp.Name, res.Name),
 			})
 		}
 		if !declared[exp.Name] {
 			out = append(out, Diagnostic{
 				Range: getNodeRange(doc.Tree, exp.NodeID), Severity: SeverityWarning,
 				Code:    "fivem-export-not-declared",
-				Message: fmt.Sprintf("Resource '%s' implements export '%s' but it is not declared in the manifest.", res.Name, exp.Name),
+				Message: fmt.Sprintf(s.message("export-not-declared"), res.Name, exp.Name),
 			})
 		}
 	}
@@ -424,7 +429,7 @@ func (s *Server) publishWorkspaceDiagnostics(progress ...func(int, int)) {
 
 	took := time.Since(start)
 
-	s.Log.Printf("Published diagnostics for %d files in %s\n", diagCount, took)
+	s.Log.Printf(s.message("log.diagnostics"), diagCount, took)
 	RecordTelemetry(telemetryCtx, "lugo.diagnostics_workspace.finish", map[string]any{
 		"duration_ms": took.Milliseconds(),
 		"documents":   diagCount,
@@ -553,11 +558,12 @@ func (s *Server) publishDiagnostics(uri string) {
 			r.End.Character++
 		}
 
+		message := localization.ParserMessage(s.locale, err.Message)
 		s.diagBuf = append(s.diagBuf, Diagnostic{
 			Range:    r,
 			Severity: SeverityError,
 			Code:     "parse-error",
-			Message:  err.Message,
+			Message:  message,
 		})
 	}
 
@@ -602,7 +608,7 @@ func (s *Server) publishDiagnostics(uri string) {
 						Range:    Range{Start: Position{Line: 0, Character: 0}, End: Position{Line: 0, Character: 0}},
 						Severity: SeverityWarning,
 						Code:     "unaccounted-file",
-						Message:  "This file is not referenced in the resource manifest (fxmanifest.lua). Its globals are isolated and it cannot access other files in the resource.",
+						Message:  s.message("unaccounted-file"),
 					})
 				}
 			}
@@ -638,7 +644,7 @@ func (s *Server) publishDiagnostics(uri string) {
 									Range:    getNodeRange(doc.Tree, errNode),
 									Severity: SeverityWarning,
 									Code:     "fivem-unknown-export",
-									Message:  fmt.Sprintf("Resource '%s' does not export '%s'.", exportRes, methodName),
+									Message:  fmt.Sprintf(s.message("unknown-export"), exportRes, methodName),
 								})
 							}
 						}
@@ -673,12 +679,12 @@ func (s *Server) publishDiagnostics(uri string) {
 							if s.resolveFiveMResource(strings.ToLower(resName)) == nil {
 								bestMatch := s.suggestFiveMResourceName(resName)
 
-								msg := fmt.Sprintf("Unknown FiveM resource '%s'.", resName)
+								msg := fmt.Sprintf(s.message("unknown-resource"), resName)
 
 								var diagData any
 
 								if bestMatch != "" {
-									msg = fmt.Sprintf("Unknown FiveM resource '%s'. Did you mean '%s'?", resName, bestMatch)
+									msg = fmt.Sprintf(s.message("unknown-resource-suggestion"), resName, bestMatch)
 									diagData = bestMatch
 								}
 
@@ -793,12 +799,12 @@ func (s *Server) publishDiagnostics(uri string) {
 					suggestCache[identStr] = suggestion
 				}
 
-				msg := "Undefined global '" + identStr + "'."
+				msg := fmt.Sprintf(s.message("undefined-global"), identStr)
 
 				var diagData any
 
 				if suggestion != "" {
-					msg = "Undefined global '" + identStr + "'. Did you mean '" + suggestion + "'?"
+					msg = fmt.Sprintf(s.message("undefined-global-suggestion"), identStr, suggestion)
 					diagData = suggestion
 				}
 
@@ -867,7 +873,7 @@ func (s *Server) publishDiagnostics(uri string) {
 				Range:    getNodeRange(doc.Tree, defID),
 				Severity: SeverityWarning,
 				Code:     "implicit-global",
-				Message:  "Implicit global creation '" + ast.String(identBytes) + "'. Did you forget the 'local' keyword?",
+				Message:  fmt.Sprintf(s.message("implicit-global"), ast.String(identBytes)),
 			})
 		}
 	}
@@ -892,7 +898,7 @@ func (s *Server) publishDiagnostics(uri string) {
 					Range:    r,
 					Severity: SeverityWarning,
 					Code:     "used-ignored-var",
-					Message:  "Variable '" + ast.String(nameBytes) + "' is used but its name starts with '_' (conventionally reserved for unused variables).",
+					Message:  fmt.Sprintf(s.message("used-ignored-var"), ast.String(nameBytes)),
 					Data:     float64(defID),
 				})
 			}
@@ -940,16 +946,10 @@ func (s *Server) publishDiagnostics(uri string) {
 
 				if bytes.Equal(nameBytes, []byte("...")) {
 					category = "parameter"
-					msg = "Unused vararg '...'. Remove it from the parameter list if it is not needed."
+					msg = s.message("unused-vararg")
 					code = "unused-vararg"
 				} else {
-					msg = "Unused " + category + " '" + ast.String(nameBytes) + "'."
-
-					if category == "parameter" || category == "loop variable" {
-						msg += " Prefix with '_' to ignore."
-					} else {
-						msg += " Prefix with '_' to ignore or remove it."
-					}
+					msg = fmt.Sprintf(s.message(code), ast.String(nameBytes))
 				}
 
 				switch category {
@@ -1012,20 +1012,19 @@ func (s *Server) publishDiagnostics(uri string) {
 					URI:   uri,
 					Range: getNodeRange(doc.Tree, pair.Shadowed),
 				},
-				Message: "Outer local '" + nameStr + "' defined here",
+				Message: fmt.Sprintf(s.message("outer-local-defined"), nameStr),
 			})
 
-			varType := "Local"
-
+			shadowMessage := "shadow-outer-local"
 			if isLoopVar {
-				varType = "Loop"
+				shadowMessage = "shadow-outer-loop"
 			}
 
 			s.diagBuf = append(s.diagBuf, Diagnostic{
 				Range:              getNodeRange(doc.Tree, pair.Shadowing),
 				Severity:           SeverityWarning,
 				Code:               "shadow-outer",
-				Message:            varType + " variable '" + nameStr + "' shadows a variable from an outer scope.",
+				Message:            fmt.Sprintf(s.message(shadowMessage), nameStr),
 				RelatedInformation: related,
 			})
 		}
@@ -1065,7 +1064,7 @@ func (s *Server) publishDiagnostics(uri string) {
 				info := checkDep(doc, defID)
 				if info.IsDep {
 					identBytes := doc.Source()[doc.Tree.Nodes[i].Start:doc.Tree.Nodes[i].End]
-					diagMsg := fmt.Sprintf("Use of deprecated symbol '%s'", ast.String(identBytes))
+					diagMsg := fmt.Sprintf(s.message("deprecated-symbol"), ast.String(identBytes))
 
 					if info.Msg != "" {
 						diagMsg += ": " + info.Msg
@@ -1092,7 +1091,7 @@ func (s *Server) publishDiagnostics(uri string) {
 			if syms, ok := s.getGlobalSymbols(doc, 0, hash); ok && len(syms) > 0 && syms[0].NodeID != ast.InvalidNode {
 				sym := syms[0]
 				if sym.IsDeprecated {
-					diagMsg := fmt.Sprintf("Use of deprecated symbol '%s'", ast.String(identBytes))
+					diagMsg := fmt.Sprintf(s.message("deprecated-symbol"), ast.String(identBytes))
 
 					if sym.DeprecatedMsg != "" {
 						diagMsg += ": " + sym.DeprecatedMsg
@@ -1118,7 +1117,7 @@ func (s *Server) publishDiagnostics(uri string) {
 					sym := syms[0]
 					if sym.IsDeprecated {
 						identBytes := doc.Source()[doc.Tree.Nodes[pf.PropNodeID].Start:doc.Tree.Nodes[pf.PropNodeID].End]
-						diagMsg := fmt.Sprintf("Use of deprecated symbol '%s'", ast.String(identBytes))
+						diagMsg := fmt.Sprintf(s.message("deprecated-symbol"), ast.String(identBytes))
 
 						if sym.DeprecatedMsg != "" {
 							diagMsg += ": " + sym.DeprecatedMsg
@@ -1149,9 +1148,9 @@ func (s *Server) publishDiagnostics(uri string) {
 
 			name := ast.String(doc.Source()[node.Start:node.End])
 			if reason, ok := s.BannedSymbols[name]; ok {
-				msg := "Usage of banned symbol '" + name + "'."
+				msg := fmt.Sprintf(s.message("banned-symbol"), name)
 				if reason != "" {
-					msg += " Reason: " + reason
+					msg += fmt.Sprintf(s.message("banned-reason"), reason)
 				}
 
 				s.diagBuf = append(s.diagBuf, Diagnostic{
@@ -1168,9 +1167,9 @@ func (s *Server) publishDiagnostics(uri string) {
 			fullName := string(pf.ReceiverName) + "." + propName
 
 			if reason, ok := s.BannedSymbols[fullName]; ok {
-				msg := "Usage of banned symbol '" + fullName + "'."
+				msg := fmt.Sprintf(s.message("banned-symbol"), fullName)
 				if reason != "" {
-					msg += " Reason: " + reason
+					msg += fmt.Sprintf(s.message("banned-reason"), reason)
 				}
 
 				s.diagBuf = append(s.diagBuf, Diagnostic{
@@ -1205,7 +1204,7 @@ func (s *Server) publishDiagnostics(uri string) {
 							Range:    getRange(doc.Tree, firstExprNode.Start, doc.Tree.Nodes[lastExprID].End),
 							Severity: SeverityWarning,
 							Code:     "ambiguous-return",
-							Message:  "Ambiguous return: expression on the next line is executed as the return value. Use 'return;' to separate statements.",
+							Message:  s.message("ambiguous-return"),
 							Data:     float64(i),
 						})
 					}
@@ -1226,7 +1225,7 @@ func (s *Server) publishDiagnostics(uri string) {
 									Severity: SeverityWarning,
 									Code:     "redundant-return",
 									Tags:     []DiagnosticTag{Unnecessary},
-									Message:  "Redundant return statement. The function will exit here anyway.",
+									Message:  s.message("redundant-return"),
 									Data:     float64(nodeID),
 								})
 							}
@@ -1249,7 +1248,7 @@ func (s *Server) publishDiagnostics(uri string) {
 							Severity: SeverityWarning,
 							Code:     "unreachable-code",
 							Tags:     []DiagnosticTag{Unnecessary},
-							Message:  "Unreachable code detected.",
+							Message:  s.message("unreachable-code"),
 							Data:     float64(stmtID),
 						})
 
@@ -1291,7 +1290,7 @@ func (s *Server) publishDiagnostics(uri string) {
 						Severity: SeverityHint,
 						Code:     "empty-block",
 						Tags:     []DiagnosticTag{Unnecessary},
-						Message:  "This block is empty.",
+						Message:  s.message("empty-block"),
 						Data:     data,
 					})
 				}
@@ -1309,7 +1308,7 @@ func (s *Server) publishDiagnostics(uri string) {
 								Range:    getNodeRange(doc.Tree, lhsID),
 								Severity: SeverityWarning,
 								Code:     "loop-var-mutation",
-								Message:  "Mutation of a loop variable. This can lead to unexpected behavior.",
+								Message:  s.message("loop-var-mutation"),
 							})
 						}
 					}
@@ -1336,7 +1335,7 @@ func (s *Server) publishDiagnostics(uri string) {
 								Severity: SeverityWarning,
 								Code:     "self-assignment",
 								Tags:     []DiagnosticTag{Unnecessary},
-								Message:  fmt.Sprintf("Assigning variable '%s' to itself.", ast.String(lSource)),
+								Message:  fmt.Sprintf(s.message("self-assignment"), ast.String(lSource)),
 								Data:     float64(nodeID),
 							})
 						}
@@ -1375,7 +1374,7 @@ func (s *Server) publishDiagnostics(uri string) {
 									Severity: SeverityWarning,
 									Code:     "redundant-value",
 									Tags:     []DiagnosticTag{Unnecessary},
-									Message:  "Assigning more values than variables; excess values will be discarded.",
+									Message:  s.message("excess-values"),
 									Data:     float64(nodeID),
 								})
 							} else if lhsList.Count > rhsList.Count && s.DiagUnbalancedAssignment && !isDynamic {
@@ -1386,7 +1385,7 @@ func (s *Server) publishDiagnostics(uri string) {
 									Range:    getRange(doc.Tree, doc.Tree.Nodes[firstUnbalancedID].Start, doc.Tree.Nodes[lastLhsID].End),
 									Severity: SeverityWarning,
 									Code:     "unbalanced-assignment",
-									Message:  "Assigning fewer values than variables; these variables will be initialized to nil.",
+									Message:  s.message("missing-values"),
 								})
 							}
 						}
@@ -1432,7 +1431,7 @@ func (s *Server) publishDiagnostics(uri string) {
 							Range:    getNodeRange(doc.Tree, nodeID),
 							Severity: SeverityError,
 							Code:     "incorrect-vararg",
-							Message:  "Cannot use '...' outside a vararg function.",
+							Message:  s.message("incorrect-vararg"),
 						})
 					}
 				}
@@ -1462,11 +1461,11 @@ func (s *Server) publishDiagnostics(uri string) {
 									Range:    getNodeRange(doc.Tree, fieldNode.Left),
 									Severity: SeverityWarning,
 									Code:     "duplicate-field",
-									Message:  "Duplicate field '" + ast.String(keyBytes) + "' in table.",
+									Message:  fmt.Sprintf(s.message("duplicate-field"), ast.String(keyBytes)),
 									RelatedInformation: []DiagnosticRelatedInformation{
 										{
 											Location: Location{URI: uri, Range: getNodeRange(doc.Tree, prevID)},
-											Message:  "Previously defined here",
+											Message:  s.message("previous-definition"),
 										},
 									},
 								})
@@ -1490,7 +1489,7 @@ func (s *Server) publishDiagnostics(uri string) {
 							Range:    getNodeRange(doc.Tree, node.Left),
 							Severity: SeverityWarning,
 							Code:     "constant-condition",
-							Message:  "This condition is always true.",
+							Message:  s.message("condition-true"),
 						})
 					}
 				} else {
@@ -1499,7 +1498,7 @@ func (s *Server) publishDiagnostics(uri string) {
 							Range:    getNodeRange(doc.Tree, node.Left),
 							Severity: SeverityWarning,
 							Code:     "constant-condition",
-							Message:  "This condition is always false.",
+							Message:  s.message("condition-false"),
 						})
 					}
 
@@ -1509,7 +1508,7 @@ func (s *Server) publishDiagnostics(uri string) {
 							Severity: SeverityWarning,
 							Code:     "unreachable-branch",
 							Tags:     []DiagnosticTag{Unnecessary},
-							Message:  "This branch is unreachable because the condition is always falsy.",
+							Message:  s.message("branch-falsy"),
 						})
 					}
 				}
@@ -1535,7 +1534,7 @@ func (s *Server) publishDiagnostics(uri string) {
 								Severity: SeverityWarning,
 								Code:     "unreachable-branch",
 								Tags:     []DiagnosticTag{Unnecessary},
-								Message:  "This branch is unreachable because a previous condition is always truthy.",
+								Message:  s.message("branch-previous-truthy"),
 							})
 						}
 
@@ -1553,7 +1552,7 @@ func (s *Server) publishDiagnostics(uri string) {
 										Range:    getNodeRange(doc.Tree, childNode.Left),
 										Severity: SeverityWarning,
 										Code:     "constant-condition",
-										Message:  "This condition is always true.",
+										Message:  s.message("condition-true"),
 									})
 								}
 							} else {
@@ -1562,7 +1561,7 @@ func (s *Server) publishDiagnostics(uri string) {
 										Range:    getNodeRange(doc.Tree, childNode.Left),
 										Severity: SeverityWarning,
 										Code:     "constant-condition",
-										Message:  "This condition is always false.",
+										Message:  s.message("condition-false"),
 									})
 								}
 
@@ -1572,7 +1571,7 @@ func (s *Server) publishDiagnostics(uri string) {
 										Severity: SeverityWarning,
 										Code:     "unreachable-branch",
 										Tags:     []DiagnosticTag{Unnecessary},
-										Message:  "This branch is unreachable because the condition is always falsy.",
+										Message:  s.message("branch-falsy"),
 									})
 								}
 							}
@@ -1602,7 +1601,7 @@ func (s *Server) publishDiagnostics(uri string) {
 							Range:    getNodeRange(doc.Tree, funcID),
 							Severity: SeverityWarning,
 							Code:     "call-non-function",
-							Message:  fmt.Sprintf("Attempt to call a non-function value (inferred type: %s).", t.Format()),
+							Message:  fmt.Sprintf(s.message("call-non-function"), t.Format()),
 						})
 					}
 				case ast.KindMethodCall:
@@ -1612,7 +1611,7 @@ func (s *Server) publishDiagnostics(uri string) {
 							Range:    getNodeRange(doc.Tree, funcID),
 							Severity: SeverityWarning,
 							Code:     "index-non-table",
-							Message:  fmt.Sprintf("Attempt to index a non-table value (inferred type: %s).", t.Format()),
+							Message:  fmt.Sprintf(s.message("index-non-table"), t.Format()),
 						})
 					}
 				}
@@ -1728,7 +1727,7 @@ func (s *Server) publishDiagnostics(uri string) {
 									Severity: SeverityWarning,
 									Code:     "redundant-parameter",
 									Tags:     []DiagnosticTag{Unnecessary},
-									Message:  fmt.Sprintf("Function expects %d argument(s), but got %d. Excess arguments will be ignored.", expectedArgs, node.Count),
+									Message:  fmt.Sprintf(s.message("excess-arguments"), expectedArgs, node.Count),
 									Data:     float64(nodeID),
 								})
 							}
@@ -1839,7 +1838,7 @@ func (s *Server) publishDiagnostics(uri string) {
 							}
 
 							if expectedArgs != numArgsProvided {
-								msg := fmt.Sprintf("Format string expects %d argument(s), but got %d.", expectedArgs, numArgsProvided)
+								msg := fmt.Sprintf(s.message("format-arguments"), expectedArgs, numArgsProvided)
 
 								s.diagBuf = append(s.diagBuf, Diagnostic{
 									Range:    getNodeRange(doc.Tree, nodeID),
@@ -1861,7 +1860,7 @@ func (s *Server) publishDiagnostics(uri string) {
 						Range:    getNodeRange(doc.Tree, node.Left),
 						Severity: SeverityWarning,
 						Code:     "index-non-table",
-						Message:  fmt.Sprintf("Attempt to index a non-table value (inferred type: %s).", t.Format()),
+						Message:  fmt.Sprintf(s.message("index-non-table"), t.Format()),
 					})
 				}
 			}
@@ -1878,7 +1877,7 @@ func (s *Server) publishDiagnostics(uri string) {
 				Range:    getNodeRange(doc.Tree, defID),
 				Severity: SeverityWarning,
 				Code:     "duplicate-local",
-				Message:  fmt.Sprintf("Local variable '%s' is already defined in the current scope.", ast.String(nameBytes)),
+				Message:  fmt.Sprintf(s.message("duplicate-local"), ast.String(nameBytes)),
 			})
 		}
 	}
@@ -2280,11 +2279,11 @@ func (s *Server) isGuardedByPreviousStatements(doc *Document, blockNode ast.Node
 }
 
 func (s *Server) checkGlobalShadowing(uri string, nameBytes []byte, isLoopVar bool, r Range, canSee func(*Document) bool) {
-	varType := "Local"
+	knownMessage, globalMessage := "shadow-known-local", "shadow-global-local"
 	doc := s.Documents[uri]
 
 	if isLoopVar {
-		varType = "Loop"
+		knownMessage, globalMessage = "shadow-known-loop", "shadow-global-loop"
 	}
 
 	if s.isKnownGlobal(doc, nameBytes) {
@@ -2292,7 +2291,7 @@ func (s *Server) checkGlobalShadowing(uri string, nameBytes []byte, isLoopVar bo
 			Range:    r,
 			Severity: SeverityWarning,
 			Code:     "shadow-global",
-			Message:  varType + " variable '" + ast.String(nameBytes) + "' shadows a known global.",
+			Message:  fmt.Sprintf(s.message(knownMessage), ast.String(nameBytes)),
 		})
 	} else {
 		hash := ast.HashBytes(nameBytes)
@@ -2325,7 +2324,7 @@ func (s *Server) checkGlobalShadowing(uri string, nameBytes []byte, isLoopVar bo
 			var fromFile string
 
 			if sym.URI != uri {
-				fromFile = " in " + filepath.Base(symDoc.Path)
+				fromFile = fmt.Sprintf(s.message("global-from-file"), filepath.Base(symDoc.Path))
 			}
 
 			related = append(related, DiagnosticRelatedInformation{
@@ -2333,7 +2332,7 @@ func (s *Server) checkGlobalShadowing(uri string, nameBytes []byte, isLoopVar bo
 					URI:   sym.URI,
 					Range: getNodeRange(symDoc.Tree, sym.NodeID),
 				},
-				Message: fmt.Sprintf("Global '%s' defined here%s", ast.String(nameBytes), fromFile),
+				Message: fmt.Sprintf(s.message("global-defined"), ast.String(nameBytes), fromFile),
 			})
 		}
 
@@ -2341,7 +2340,7 @@ func (s *Server) checkGlobalShadowing(uri string, nameBytes []byte, isLoopVar bo
 			Range:              r,
 			Severity:           SeverityWarning,
 			Code:               "shadow-global",
-			Message:            varType + " variable '" + ast.String(nameBytes) + "' shadows a global definition.",
+			Message:            fmt.Sprintf(s.message(globalMessage), ast.String(nameBytes)),
 			RelatedInformation: related,
 		})
 	}
@@ -2452,7 +2451,7 @@ func (s *Server) diagFiveMUnregisteredNetEvent(doc *Document) {
 				Range:    diagRange,
 				Severity: SeverityWarning,
 				Code:     "fivem-unregistered-net-event",
-				Message:  fmt.Sprintf("Network event '%s' triggered but no RegisterNetEvent found in the indexed workspace", ev.Name),
+				Message:  fmt.Sprintf(s.message("event-unregistered"), ev.Name),
 			})
 		}
 	}
@@ -2510,14 +2509,14 @@ func (s *Server) diagFiveMEventDirection(doc *Document) {
 				Range:    diagRange,
 				Severity: SeverityWarning,
 				Code:     "fivem-event-direction",
-				Message:  "TriggerServerEvent in server script — use TriggerEvent for local events",
+				Message:  s.message("event-server-direction"),
 			})
 		} else if ev.Kind == FiveMEventTriggerClient && env == EnvClient {
 			s.diagBuf = append(s.diagBuf, Diagnostic{
 				Range:    diagRange,
 				Severity: SeverityWarning,
 				Code:     "fivem-event-direction",
-				Message:  "TriggerClientEvent in client script — use TriggerEvent for local events",
+				Message:  s.message("event-client-direction"),
 			})
 		}
 	}
@@ -2578,7 +2577,7 @@ func (s *Server) diagFiveMEventPayload(doc *Document) {
 			Range:    getNodeRange(doc.Tree, trigger.NodeID),
 			Severity: SeverityWarning,
 			Code:     "fivem-event-payload",
-			Message:  fmt.Sprintf("Event '%s' expected %d payload arguments, got %d", trigger.Name, contract, payloadCount),
+			Message:  fmt.Sprintf(s.message("event-payload"), trigger.Name, contract, payloadCount),
 		})
 	}
 }
@@ -2681,7 +2680,7 @@ func (s *Server) diagFiveMUnknownEvent(doc *Document) {
 				Range:    getNodeRange(doc.Tree, ev.NodeID),
 				Severity: SeverityHint,
 				Code:     "fivem-unknown-event",
-				Message:  fmt.Sprintf("Unknown event '%s' — no trigger or built-in definition found", name),
+				Message:  fmt.Sprintf(s.message("event-unknown"), name),
 			})
 		}
 	}

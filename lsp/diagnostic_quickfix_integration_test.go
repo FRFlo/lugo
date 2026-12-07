@@ -45,7 +45,7 @@ func TestDiagnosticQuickFixesThroughCodeAction(t *testing.T) {
 		expected   CodeAction
 		ok         bool
 	}{}
-	action, ok := luaDiagnosticQuickFix(doc, luaURI, lua)
+	action, ok := luaDiagnosticQuickFix(doc, luaURI, lua, "en")
 	cases = append(cases, struct {
 		name, path string
 		diag       Diagnostic

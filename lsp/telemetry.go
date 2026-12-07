@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/FRFlo/lugo/localization"
 	"github.com/posthog/posthog-go"
 )
 
@@ -223,6 +224,7 @@ func processBuildMetadata(version string) map[string]string {
 
 // InitTelemetry configures anonymous PostHog analytics for the EU project.
 func InitTelemetry(version string) (*Telemetry, error) {
+	locale := os.Getenv("LUGO_MCP_LOCALE")
 	localOnly := envEnabledWithDefault("LUGO_TELEMETRY_LOCAL_ONLY", false)
 	enabled := envEnabled()
 	t := &Telemetry{Enabled: enabled && !localOnly, build: processBuildMetadata(version)}
@@ -235,7 +237,7 @@ func InitTelemetry(version string) (*Telemetry, error) {
 		t.optedOut = true
 		if journalPath != "" {
 			if err := os.Remove(journalPath); err != nil && !os.IsNotExist(err) {
-				return t, fmt.Errorf("purge trace journal: %w", err)
+				return t, fmt.Errorf(localization.Message(locale, "telemetry.purge-journal"), err)
 			}
 		}
 		return t, nil
@@ -243,16 +245,16 @@ func InitTelemetry(version string) (*Telemetry, error) {
 	t.journal = &traceJournal{max: envInt("LUGO_TRACE_MAX_BYTES", defaultJournalBytes)}
 	if journalPath != "" {
 		if err := os.MkdirAll(filepath.Dir(journalPath), 0700); err != nil {
-			return t, fmt.Errorf("create trace journal directory: %w", err)
+			return t, fmt.Errorf(localization.Message(locale, "telemetry.create-directory"), err)
 		}
 		f, err := os.OpenFile(journalPath, os.O_CREATE|os.O_RDWR, 0600)
 		if err != nil {
-			return t, fmt.Errorf("open trace journal: %w", err)
+			return t, fmt.Errorf(localization.Message(locale, "telemetry.open-journal"), err)
 		}
 		t.journal.file, t.journal.path = f, journalPath
 		if err := loadTraceJournal(t.journal); err != nil {
 			_ = f.Close()
-			return t, fmt.Errorf("load trace journal: %w", err)
+			return t, fmt.Errorf(localization.Message(locale, "telemetry.load-journal"), err)
 		}
 	}
 	if localOnly {
@@ -261,7 +263,7 @@ func InitTelemetry(version string) (*Telemetry, error) {
 	client, err := posthog.NewWithConfig(posthogProjectToken, posthog.Config{Endpoint: posthogIngestionHost})
 	if err != nil {
 		t.Enabled = false
-		return t, fmt.Errorf("create posthog client: %w", err)
+		return t, fmt.Errorf(localization.Message(locale, "telemetry.create-client"), err)
 	}
 	t.PHClient = client
 	t.enqueue = client.Enqueue

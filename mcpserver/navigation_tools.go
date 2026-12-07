@@ -21,16 +21,16 @@ func (s *server) registerNavigationTools(m *mcp.Server) {
 		input             json.RawMessage
 		handler           mcp.ToolHandler
 	}{
-		{"lugo_call_hierarchy_incoming", "Find functions that call the supplied call hierarchy item.", schema(itemInput), s.callHierarchy("callHierarchy/incomingCalls")},
-		{"lugo_call_hierarchy_outgoing", "Find calls made by the supplied call hierarchy item.", schema(itemInput), s.callHierarchy("callHierarchy/outgoingCalls")},
-		{"lugo_completion_resolve", "Resolve additional details for a completion item.", schema(itemInput), s.resolveNavigationItem("completionItem/resolve", "item")},
-		{"lugo_code_lens_resolve", "Resolve an actionable code lens.", schema(itemInput), s.resolveNavigationItem("codeLens/resolve", "codeLens")},
-		{"lugo_inlay_hint_resolve", "Resolve additional details for an inlay hint.", schema(itemInput), s.resolveNavigationItem("inlayHint/resolve", "item")},
-		{"lugo_document_link_resolve", "Resolve additional details for a document link.", schema(itemInput), s.resolveNavigationItem("documentLink/resolve", "item")},
-		{"lugo_debug_export", "Export selected Lugo workspace debug categories as JSON.", schema(debugExportInput), s.debugExport},
-		{"lugo_document_highlights", "Find read and write highlights for a symbol at a position.", schema(position), s.navigationPosition("textDocument/documentHighlight")},
-		{"lugo_linked_editing", "Find ranges that can be edited together at a position.", schema(position), s.navigationPosition("textDocument/linkedEditingRange")},
-		{"lugo_semantic_tokens_range", "Get semantic tokens intersecting a document range.", schema(rangeInput), s.navigationRange("textDocument/semanticTokens/range")},
+		{"lugo_call_hierarchy_incoming", s.message("mcp.description.lugo_call_hierarchy_incoming"), schema(itemInput), s.callHierarchy("callHierarchy/incomingCalls")},
+		{"lugo_call_hierarchy_outgoing", s.message("mcp.description.lugo_call_hierarchy_outgoing"), schema(itemInput), s.callHierarchy("callHierarchy/outgoingCalls")},
+		{"lugo_completion_resolve", s.message("mcp.description.lugo_completion_resolve"), schema(itemInput), s.resolveNavigationItem("completionItem/resolve", "item")},
+		{"lugo_code_lens_resolve", s.message("mcp.description.lugo_code_lens_resolve"), schema(itemInput), s.resolveNavigationItem("codeLens/resolve", "codeLens")},
+		{"lugo_inlay_hint_resolve", s.message("mcp.description.lugo_inlay_hint_resolve"), schema(itemInput), s.resolveNavigationItem("inlayHint/resolve", "item")},
+		{"lugo_document_link_resolve", s.message("mcp.description.lugo_document_link_resolve"), schema(itemInput), s.resolveNavigationItem("documentLink/resolve", "item")},
+		{"lugo_debug_export", s.message("mcp.description.lugo_debug_export"), schema(debugExportInput), s.debugExport},
+		{"lugo_document_highlights", s.message("mcp.description.lugo_document_highlights"), schema(position), s.navigationPosition("textDocument/documentHighlight")},
+		{"lugo_linked_editing", s.message("mcp.description.lugo_linked_editing"), schema(position), s.navigationPosition("textDocument/linkedEditingRange")},
+		{"lugo_semantic_tokens_range", s.message("mcp.description.lugo_semantic_tokens_range"), schema(rangeInput), s.navigationRange("textDocument/semanticTokens/range")},
 	} {
 		s.tool(m, &mcp.Tool{Name: entry.name, Description: entry.description, InputSchema: entry.input}, entry.handler)
 	}
@@ -83,7 +83,7 @@ func (s *server) callHierarchy(method string) mcp.ToolHandler {
 			return nil, err
 		}
 		if args.Item == nil {
-			return nil, fmt.Errorf("item is required")
+			return nil, fmt.Errorf("%s", message("mcp.navigation.item_required"))
 		}
 		if err := validateCallHierarchyItem(args.Item); err != nil {
 			return nil, err
@@ -99,17 +99,17 @@ func (s *server) callHierarchy(method string) mcp.ToolHandler {
 func validateCallHierarchyItem(item map[string]any) error {
 	data, ok := item["data"].(map[string]any)
 	if !ok {
-		return fmt.Errorf("item.data must contain the lugo call hierarchy identity")
+		return fmt.Errorf("%s", message("mcp.navigation.identity"))
 	}
 	defID, ok := data["defId"].(float64)
 	if !ok || math.IsNaN(defID) || math.IsInf(defID, 0) || defID < 1 || defID > math.MaxUint32 || math.Trunc(defID) != defID {
-		return fmt.Errorf("item.data.defId must be a valid positive node ID")
+		return fmt.Errorf("%s", message("mcp.navigation.def_id"))
 	}
 	if uri, ok := data["uri"].(string); !ok || uri == "" {
-		return fmt.Errorf("item.data.uri must be a workspace file URI")
+		return fmt.Errorf("%s", message("mcp.navigation.data_uri"))
 	}
 	if uri, ok := item["uri"].(string); !ok || uri == "" {
-		return fmt.Errorf("item.uri must be a workspace file URI")
+		return fmt.Errorf("%s", message("mcp.navigation.uri"))
 	}
 	return nil
 }
@@ -123,7 +123,7 @@ func (s *server) resolveNavigationItem(method, _ string) mcp.ToolHandler {
 			return nil, err
 		}
 		if args.Item == nil {
-			return nil, fmt.Errorf("item is required")
+			return nil, fmt.Errorf("%s", message("mcp.navigation.item_required"))
 		}
 		if err := s.validateAdvancedParams(args.Item); err != nil {
 			return nil, err
@@ -144,7 +144,7 @@ func (s *server) validateNavigationItemTargets(item map[string]any) error {
 				if key == "target" {
 					if target, ok := nested.(string); ok && target != "" {
 						if err := s.validateAdvancedURI(target); err != nil {
-							return fmt.Errorf("unsafe navigation target: %w", err)
+							return fmt.Errorf(message("mcp.navigation.unsafe"), err)
 						}
 					}
 				}
@@ -185,7 +185,7 @@ func (s *server) debugExport(ctx context.Context, req *mcp.CallToolRequest) (*mc
 		Content string `json:"content"`
 	}
 	if err := json.Unmarshal(result, &exported); err != nil {
-		return nil, fmt.Errorf("decode Lugo debug export: %w", err)
+		return nil, fmt.Errorf(message("mcp.navigation.decode"), err)
 	}
 	return textResult(exported.Content), nil
 }

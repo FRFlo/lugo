@@ -85,7 +85,7 @@ func (s *Server) fiveMCallbackArgumentDiagnostics(doc *Document, call ast.Node) 
 			expectedLabels = append(expectedLabels, params[i].Type)
 		}
 		if allReject && len(expectedLabels) != 0 {
-			diagnostics = append(diagnostics, Diagnostic{Range: getNodeRange(doc.Tree, argID), Severity: SeverityWarning, Code: "argument-type-mismatch", Message: fmt.Sprintf("Argument has type %s; expected %s.", actual.Format(), strings.Join(expectedLabels, " or "))})
+			diagnostics = append(diagnostics, Diagnostic{Range: getNodeRange(doc.Tree, argID), Severity: SeverityWarning, Code: "argument-type-mismatch", Message: fmt.Sprintf(s.message("argument.type"), actual.Format(), strings.Join(expectedLabels, s.message("type.or")))})
 		}
 	}
 	return diagnostics
@@ -280,7 +280,7 @@ func (s *Server) fiveMEventPayloadTypeDiagnostics(doc *Document, callID ast.Node
 			labels = append(labels, label)
 		}
 		if allReject && len(labels) != 0 {
-			diagnostics = append(diagnostics, Diagnostic{Range: getNodeRange(doc.Tree, argID), Severity: SeverityWarning, Code: "fivem-event-argument-type", Message: fmt.Sprintf("Event '%s' argument has type %s; expected %s.", trigger.Name, actual.Format(), strings.Join(labels, " or "))})
+			diagnostics = append(diagnostics, Diagnostic{Range: getNodeRange(doc.Tree, argID), Severity: SeverityWarning, Code: "fivem-event-argument-type", Message: fmt.Sprintf(s.message("event.argument-type"), trigger.Name, actual.Format(), strings.Join(labels, s.message("type.or")))})
 		}
 	}
 	return diagnostics

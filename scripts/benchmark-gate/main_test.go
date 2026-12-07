@@ -1,11 +1,23 @@
 package main
 
 import (
+	"errors"
+	"strconv"
 	"strings"
 	"testing"
 )
 
+func TestCheckBenchmarksFrench(t *testing.T) {
+	t.Setenv("LUGO_MCP_LOCALE", "fr")
+	err := checkBenchmarks("BenchmarkLexer-12 100 480 ns/op 0 B/op incorrect allocs/op\n")
+	var numberError *strconv.NumError
+	if err == nil || !strings.Contains(err.Error(), "allocs/op invalide") || !errors.As(err, &numberError) {
+		t.Fatalf("localized error = %v", err)
+	}
+}
+
 func TestCheckBenchmarks(t *testing.T) {
+	t.Setenv("LUGO_MCP_LOCALE", "en")
 	const lexer = "BenchmarkLexer-12 100 480 ns/op 0 B/op 0 allocs/op\n"
 	const parser = "BenchmarkParser-12 100 1781 ns/op 0 B/op 0 allocs/op\n"
 	for _, tc := range []struct {

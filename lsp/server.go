@@ -46,6 +46,7 @@ type Server struct {
 	BannedSymbols             map[string]string
 	MaxParseErrors            int
 	MaxFileSize               int64
+	locale                    string
 	positionEncoding          string
 	snippetSupport            bool
 	hoverMarkdownSupport      bool
@@ -301,21 +302,21 @@ func (s *Server) Start() error {
 		plain.WithDate(plain.RFC3339Local),
 	)
 
-	s.Log.Printf("Lugo LSP %s Started\n", s.Version)
+	s.Log.Printf(s.message("log.server.started"), s.Version)
 	RecordTelemetry(WithTraceContext(context.Background(), s.trace), "lugo.lsp.lifecycle", map[string]any{"state": "started", "version": s.Version})
 	defer RecordTelemetry(WithTraceContext(context.Background(), s.trace), "lugo.lsp.lifecycle", map[string]any{"state": "stopped"})
 
 	for {
-		msg, err := ReadMessage(s.Reader)
+		msg, err := readMessage(s.Reader, s.locale)
 		if err != nil {
 			if err == io.EOF || strings.Contains(err.Error(), "closed") {
-				s.Log.Println("Input stream closed, stopping server.")
+				s.Log.Println(s.message("log.server.input-closed"))
 				RecordTelemetry(WithTraceContext(context.Background(), s.trace), "lugo.lsp.transport", map[string]any{"operation": "read", "status": "closed"})
 
 				break
 			}
 
-			s.Log.Errorf("Error reading message: %v\n", err)
+			s.Log.Errorf(s.message("log.server.read-error"), err)
 			RecordTelemetry(WithTraceContext(context.Background(), s.trace), "lugo.lsp.transport", map[string]any{"operation": "read", "status": "error", "error_type": fmt.Sprintf("%T", err)})
 
 			continue
@@ -325,14 +326,14 @@ func (s *Server) Start() error {
 
 		err = json.Unmarshal(msg, &req)
 		if err != nil {
-			s.Log.Errorf("Failed to unmarshal request: %v\n", err)
+			s.Log.Errorf(s.message("log.server.decode-error"), err)
 			RecordTelemetry(WithTraceContext(context.Background(), s.trace), "lugo.lsp.request", map[string]any{"status": "parse_error", "error_type": fmt.Sprintf("%T", err)})
 			_ = writeProtocolResponse(WithTraceContext(context.Background(), s.trace), s.Writer, "parse", Response{
 				RPC: "2.0",
 				ID:  nil,
 				Error: ResponseError{
 					Code:    -32700,
-					Message: "parse error",
+					Message: s.message("rpc.parse"),
 				},
 			})
 
@@ -357,7 +358,7 @@ func (s *Server) Start() error {
 					ID:  req.ID,
 					Error: ResponseError{
 						Code:    -32600,
-						Message: "invalid request",
+						Message: s.message("rpc.invalid-request"),
 					},
 				})
 			}
@@ -371,7 +372,7 @@ func (s *Server) Start() error {
 				ID:  req.ID,
 				Error: ResponseError{
 					Code:    -32800,
-					Message: "request cancelled",
+					Message: s.message("rpc.cancelled"),
 				},
 			})
 			continue
@@ -632,7 +633,7 @@ func (s *Server) handleMessageContext(parent context.Context, req Request) {
 						ID:  req.ID,
 						Error: ResponseError{
 							Code:    -32603,
-							Message: "internal error",
+							Message: s.message("rpc.internal"),
 						},
 					})
 				}
@@ -641,7 +642,7 @@ func (s *Server) handleMessageContext(parent context.Context, req Request) {
 
 			// Do not expose panic values or raw stack paths on the protocol/log
 			// channel. The bounded crash envelope retains a redacted stack locally.
-			s.Log.Errorf("CRITICAL PANIC in method class %s\n", mcpMethodClass(req.Method))
+			s.Log.Errorf(s.message("log.server.panic"), mcpMethodClass(req.Method))
 
 			CapturePanicContext(ctx, r, "handleMessage:"+req.Method)
 			FlushTelemetry()
@@ -653,7 +654,7 @@ func (s *Server) handleMessageContext(parent context.Context, req Request) {
 					ID:  req.ID,
 					Error: ResponseError{
 						Code:    -32603, // InternalError
-						Message: "internal error",
+						Message: s.message("rpc.internal"),
 					},
 				})
 			}
@@ -664,7 +665,7 @@ func (s *Server) handleMessageContext(parent context.Context, req Request) {
 		}
 	}()
 
-	s.Log.Debugf("Received method: %s\n", req.Method)
+	s.Log.Debugf(s.message("log.server.method"), req.Method)
 	if isRecoverableMCPRequest(parent) {
 		// Embedded MCP calls use the dispatch helpers directly and have no LSP
 		// initialize/initialized handshake.
@@ -673,18 +674,18 @@ func (s *Server) handleMessageContext(parent context.Context, req Request) {
 			return
 		}
 		if s.initializeReceived {
-			s.writeLifecycleError(ctx, req, -32600, "initialize may only be sent once")
+			s.writeLifecycleError(ctx, req, -32600, s.message("rpc.initialize-once"))
 			return
 		}
 		if !validInitializeParams(req.Params) {
-			s.writeLifecycleError(ctx, req, -32602, "invalid initialize params")
+			s.writeLifecycleError(ctx, req, -32602, s.message("rpc.initialize-invalid"))
 			return
 		}
 	} else if req.Method == "exit" {
 		// exit is permitted even when initialization never completed.
 	} else if !s.initializeReceived {
 		if req.ID != nil {
-			s.writeLifecycleError(ctx, req, -32002, "server not initialized")
+			s.writeLifecycleError(ctx, req, -32002, s.message("rpc.not-initialized"))
 		}
 		return
 	} else if req.Method == "initialized" {
@@ -700,7 +701,7 @@ func (s *Server) handleMessageContext(parent context.Context, req Request) {
 				ID:  req.ID,
 				Error: ResponseError{
 					Code:    -32600,
-					Message: "invalid request",
+					Message: s.message("rpc.invalid-request"),
 				},
 			})
 		}
@@ -824,7 +825,7 @@ func (s *Server) handleMessageContext(parent context.Context, req Request) {
 				ID:  req.ID,
 				Error: ResponseError{
 					Code:    -32601,
-					Message: "method not found: " + req.Method,
+					Message: fmt.Sprintf(s.message("rpc.method-not-found"), req.Method),
 				},
 			})
 		}
@@ -912,6 +913,7 @@ func (s *Server) handleInitialize(req Request) {
 
 	err := json.Unmarshal(req.Params, &params)
 	if err == nil {
+		s.locale = params.Locale
 		s.applyClientCapabilities(params.Capabilities)
 
 		if len(params.WorkspaceFolders) > 0 {
@@ -1020,7 +1022,7 @@ func (s *Server) handleInitialize(req Request) {
 
 	err = WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: result})
 	if err != nil {
-		s.Log.Errorf("WriteMessage error: %v\n", err)
+		s.Log.Errorf(s.message("log.server.write-error"), err)
 	}
 }
 
@@ -1131,14 +1133,14 @@ func (s *Server) handleInitialized(req Request) {
 	// send notifications immediately after initialized. Finish the initial
 	// index before dispatching the next request.
 	s.refreshWorkspace()
-	s.sendShowMessage(3, "Lugo LSP "+s.Version+" ready.")
+	s.sendShowMessage(3, fmt.Sprintf(s.message("server.ready"), s.Version))
 }
 
 func (s *Server) handleDidChangeWorkspaceFolders(req Request) {
 	var params DidChangeWorkspaceFoldersParams
 
 	if err := json.Unmarshal(req.Params, &params); err != nil {
-		s.Log.Errorf("Failed to unmarshal workspace/didChangeWorkspaceFolders params: %v\n", err)
+		s.Log.Errorf(s.message("log.server.folders-error"), err)
 
 		return
 	}
@@ -1200,7 +1202,7 @@ func (s *Server) handleWillRenameFiles(req Request) {
 	var params WillRenameFilesParams
 
 	if err := json.Unmarshal(req.Params, &params); err != nil {
-		s.Log.Errorf("Failed to unmarshal workspace/willRenameFiles params: %v\n", err)
+		s.Log.Errorf(s.message("log.server.rename-error"), err)
 
 		return
 	}
@@ -1413,12 +1415,12 @@ func (s *Server) handleShutdown(req Request) {
 	s.shutdownReceived = true
 	err := WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: nil})
 	if err != nil {
-		s.Log.Errorf("WriteMessage error (shutdown): %v\n", err)
+		s.Log.Errorf(s.message("log.server.shutdown-error"), err)
 	}
 }
 
 func (s *Server) handleExit() {
-	s.Log.Println("Received exit notification, terminating.")
+	s.Log.Println(s.message("log.server.exit"))
 	RecordTelemetry(WithTraceContext(context.Background(), s.trace), "lugo.lsp.lifecycle", map[string]any{"action": "exit"})
 	// os.Exit bypasses deferred shutdown; sync the bounded local journal first.
 	FlushTelemetry()
