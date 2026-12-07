@@ -4,6 +4,7 @@ go 1.26.1
 
 require (
 	github.com/coalaura/plain v1.6.4
+	github.com/microsoft/go-winmd v0.0.0-20261109085045-a22c885c141f
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/posthog/posthog-go v1.25.3
 	modernc.org/sqlite v1.62.0

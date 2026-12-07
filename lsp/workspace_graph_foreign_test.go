@@ -20,14 +20,15 @@ func TestWorkspaceGraphForeignRuntimeScripts(t *testing.T) {
 	}
 	addFiveMTestDocument(t, s, filepath.Join(root, "sender", "fxmanifest.lua"), "shared_script 'src/*.js'\nshared_script 'src/*.ts'\nshared_script '@receiver/src/included.js'\nfile 'ui.js'\n")
 	addFiveMTestDocument(t, s, filepath.Join(root, "receiver", "fxmanifest.lua"), "server_script 'src/listener.cs'\n")
-	addFiveMTestDocument(t, s, filepath.Join(root, "receiver", "main.lua"), "AddEventHandler('lua:handler', function() end)\nAddEventHandler('include:trigger', function() end)\nAddEventHandler('ts:trigger', function() end)\nTriggerEvent('js:handler')\n")
+	addFiveMTestDocument(t, s, filepath.Join(root, "receiver", "main.lua"), "AddEventHandler('lua:handler', function() end)\nAddEventHandler('include:trigger', function() end)\nAddEventHandler('ts:trigger', function() end)\nRegisterNetEvent('latent:server')\nESX.RegisterServerCallback('framework:callback', function() end)\nTriggerEvent('js:handler')\n")
 	files := map[string]string{
 		"sender/src/main.js": `// emit('fake:comment')
 const text = "emit('fake:string')";
 const regex = /emit('fake:regex')/;
 exports.fakeCommonJS = 1; exports['fakeCommonJS2'] = function() {};
-emit('lua:handler'); on('js:handler', handler);
-exports['receiver'].hello(); GetResourceState('receiver');
+emit('lua:handler'); on('js:handler', handler); TriggerLatentServerEvent('latent:server', 1000);
+ESX.TriggerServerCallback('framework:callback', callback);
+exports['receiver'][dynamicMethod](); GetResourceState('receiver');
 `,
 		"receiver/src/included.js": `emit('include:trigger')`,
 		"sender/src/typed.ts":      `emit('ts:trigger')`,
@@ -42,7 +43,7 @@ exports['receiver'].hello(); GetResourceState('receiver');
 	}
 	from, to := s.pathToURI(filepath.Join(root, "sender")), s.pathToURI(filepath.Join(root, "receiver"))
 	got := s.workspaceResourceGraph(nil)
-	for _, want := range []workspaceGraphEdge{{from, to, "event", "lua:handler"}, {from, to, "event", "include:trigger"}, {from, to, "event", "ts:trigger"}, {to, from, "event", "js:handler"}, {from, to, "export", "receiver"}, {from, to, "resource", "GetResourceState"}, {from, to, "event", "cross:cs"}, {to, from, "event", "cross:js"}, {from, to, "event", "indexed:cs"}, {to, from, "event", "client:js"}} {
+	for _, want := range []workspaceGraphEdge{{from, to, "event", "lua:handler"}, {from, to, "event", "include:trigger"}, {from, to, "event", "ts:trigger"}, {to, from, "event", "js:handler"}, {from, to, "export", "receiver"}, {from, to, "resource", "GetResourceState"}, {from, to, "event", "cross:cs"}, {to, from, "event", "cross:js"}, {from, to, "event", "indexed:cs"}, {to, from, "event", "client:js"}, {from, to, "event", "latent:server"}, {from, to, "callback", "framework:callback"}} {
 		found := false
 		for _, edge := range got.Edges {
 			if edge == want {
@@ -69,6 +70,33 @@ exports['receiver'].hello(); GetResourceState('receiver');
 	}
 }
 
+func TestWorkspaceGraphForeignQBCoreAndOxCallbacks(t *testing.T) {
+	s, root := newFiveMProfileTestServer(t)
+	for _, resource := range []string{"client", "server"} {
+		if err := os.MkdirAll(filepath.Join(root, resource), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addFiveMTestDocument(t, s, filepath.Join(root, "client", "fxmanifest.lua"), "client_script 'main.js'\n")
+	addFiveMTestDocument(t, s, filepath.Join(root, "server", "fxmanifest.lua"), "server_script 'main.lua'\n")
+	addFiveMTestDocument(t, s, filepath.Join(root, "server", "main.lua"), "QBCore.Functions.CreateCallback('qb:server', function() end)\nlib.callback.register('ox:server', function() end)\n")
+	if err := os.WriteFile(filepath.Join(root, "client", "main.js"), []byte("QBCore.Functions.TriggerCallback('qb:server', () => {}); lib.callback.await('ox:server');"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	client, server := s.pathToURI(filepath.Join(root, "client")), s.pathToURI(filepath.Join(root, "server"))
+	got := s.workspaceResourceGraph(nil)
+	for _, want := range []workspaceGraphEdge{{client, server, "callback", "qb:server"}, {client, server, "callback", "ox:server"}} {
+		if !slices.Contains(got.Edges, want) {
+			t.Errorf("missing %#v in %#v", want, got.Edges)
+		}
+	}
+	for _, edge := range got.Edges {
+		if edge.Kind == "callback" && edge.Detail == "ox:server" && edge.From == server {
+			t.Errorf("ox_lib registration created a reverse link: %#v", edge)
+		}
+	}
+}
+
 func TestGraphForeignFactsIgnoresNonCalls(t *testing.T) {
 	source := `
 // emit('comment')
@@ -84,9 +112,22 @@ const eventName = 'const:' + 'event'; emit(eventName);
 const resourceName = 'resource'; exports[resourceName].call();
 const shadow = 'wrong'; function local(shadow) { emit(shadow); }
 exports['res' + 'ource'].call();
+exports.provider[method]();
+exports['dynamic-provider'][method]();
+TriggerLatentServerEvent('latent:static', 1000);
+TriggerLatentClientEvent('latent:client', -1, 1000);
+ESX.TriggerServerCallback('framework:trigger', callback);
+ESX.RegisterServerCallback('framework:register', callback);
+QBCore.Functions.TriggerCallback('qb:trigger', callback);
+QBCore.Functions.CreateCallback('qb:register', callback);
+QBCore.Functions.TriggerClientCallback('qb:client-trigger', callback);
+QBCore.Functions.CreateClientCallback('qb:client-register', callback);
+lib.callback.await('ox:await');
+lib.callback.register('ox:register', callback);
+other.await('not-a-callback');
 `
 	got := graphForeignFacts(source)
-	want := []graphForeignFact{{kind: "trigger", name: "real"}, {kind: "trigger", name: "pre:fixed"}, {kind: "trigger", name: "const:event"}, {kind: "export", name: "resource"}, {kind: "export", name: "resource"}}
+	want := []graphForeignFact{{kind: "trigger", name: "real"}, {kind: "trigger", name: "pre:fixed"}, {kind: "trigger", name: "const:event"}, {kind: "export", name: "resource", detail: "call"}, {kind: "export", name: "resource", detail: "call"}, {kind: "export", name: "provider"}, {kind: "export", name: "dynamic-provider"}, {kind: "triggerServer", name: "latent:static"}, {kind: "triggerClient", name: "latent:client"}, {kind: "triggerCallback", name: "framework:trigger"}, {kind: "handlerCallback", name: "framework:register"}, {kind: "callbackTriggerServer", name: "qb:trigger"}, {kind: "callbackRegisterServer", name: "qb:register"}, {kind: "callbackTriggerClient", name: "qb:client-trigger"}, {kind: "callbackRegisterClient", name: "qb:client-register"}, {kind: "callbackAwait", name: "ox:await"}, {kind: "callbackRegister", name: "ox:register"}}
 	for i := range got {
 		got[i].start = 0
 		got[i].end = 0

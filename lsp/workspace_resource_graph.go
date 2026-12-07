@@ -34,6 +34,8 @@ func (s *Server) workspaceResourceGraph(overlays map[string]string) workspaceGra
 	}
 	graph := s.FiveMResourceGraph
 	nodes := map[string]bool{}
+	nodeIndexes := map[string]int{}
+	compiledByRoot := map[string]map[string]bool{}
 	edges := map[workspaceGraphEdge]bool{}
 	locations := map[workspaceGraphEdge]Location{}
 	setLocation := func(edge workspaceGraphEdge, loc Location) {
@@ -49,6 +51,7 @@ func (s *Server) workspaceResourceGraph(overlays map[string]string) workspaceGra
 		if node != nil && node.Resource != nil {
 			entry := workspaceGraphNode{ID: root, Name: node.Name, Manifest: node.ManifestURI}
 			compiled := map[string]bool{}
+			compiledByRoot[root] = compiled
 			for _, group := range [][]FiveMResourceGraphExpansion{node.ClientEntries, node.ServerEntries, node.SharedEntries} {
 				for _, script := range group {
 					if script.Entry != nil && script.Entry.EmittedName == "file" {
@@ -65,6 +68,7 @@ func (s *Server) workspaceResourceGraph(overlays map[string]string) workspaceGra
 				}
 			}
 			sort.Strings(entry.Unanalysed)
+			nodeIndexes[root] = len(result.Nodes)
 			result.Nodes = append(result.Nodes, entry)
 			nodes[root] = true
 		}
@@ -128,7 +132,54 @@ func (s *Server) workspaceResourceGraph(overlays map[string]string) workspaceGra
 		root      string
 		direction FiveMContractDirection
 	}
+	type callbackRef struct {
+		root      string
+		trigger   bool
+		targetEnv FileEnv
+		loc       Location
+	}
 	convars := map[string]map[convarRef]Location{}
+	callbacks := map[string][]callbackRef{}
+	recordCallback := func(root, name, api string, env FileEnv, loc Location) {
+		if name == "" || !nodes[root] {
+			return
+		}
+		addRef := func(trigger bool, targetEnv FileEnv) {
+			callbacks[name] = append(callbacks[name], callbackRef{root: root, trigger: trigger, targetEnv: targetEnv, loc: loc})
+		}
+		switch api {
+		case "QBCore.Functions.TriggerCallback", "callbackTriggerServer":
+			addRef(true, EnvServer)
+		case "QBCore.Functions.CreateCallback", "callbackRegisterServer":
+			addRef(false, EnvServer)
+		case "QBCore.Functions.TriggerClientCallback", "callbackTriggerClient":
+			addRef(true, EnvClient)
+		case "QBCore.Functions.CreateClientCallback", "callbackRegisterClient":
+			addRef(false, EnvClient)
+		case "lib.callback.await", "callbackAwait":
+			roles := []FileEnv{env}
+			if env == EnvShared || env == EnvUnknown {
+				roles = []FileEnv{EnvClient, EnvServer}
+			}
+			for _, role := range roles {
+				if role == EnvClient {
+					addRef(true, EnvServer)
+				} else if role == EnvServer {
+					addRef(true, EnvClient)
+				}
+			}
+		case "lib.callback.register", "callbackRegister":
+			roles := []FileEnv{env}
+			if env == EnvShared || env == EnvUnknown {
+				roles = []FileEnv{EnvClient, EnvServer}
+			}
+			for _, role := range roles {
+				if role == EnvClient || role == EnvServer {
+					addRef(false, role)
+				}
+			}
+		}
+	}
 	for _, doc := range s.Documents {
 		if doc == nil || doc.Tree == nil {
 			continue
@@ -136,17 +187,6 @@ func (s *Server) workspaceResourceGraph(overlays map[string]string) workspaceGra
 		root := s.getDocResourceRoot(doc)
 		if !nodes[root] {
 			continue
-		}
-		for _, symbol := range fiveMConvarContractSymbols(doc) {
-			if convars[symbol.Name] == nil {
-				convars[symbol.Name] = map[convarRef]Location{}
-			}
-			ref := convarRef{root, symbol.Direction}
-			loc := Location{URI: symbol.Location.URI, Range: symbol.Location.Range}
-			old := convars[symbol.Name][ref]
-			if old.URI == "" || loc.URI < old.URI {
-				convars[symbol.Name][ref] = loc
-			}
 		}
 		for _, event := range doc.FiveMEvents {
 			if event.Name != "" {
@@ -164,6 +204,35 @@ func (s *Server) workspaceResourceGraph(overlays map[string]string) workspaceGra
 		for i, n := range doc.Tree.Nodes {
 			if n.Kind == ast.KindCallExpr {
 				name, call := fiveMCall(doc, ast.NodeID(i))
+				callee := strings.Join(strings.Fields(string(doc.nodeSource(call.Left))), "")
+				switch callee {
+				case "QBCore.Functions.TriggerCallback", "QBCore.Functions.CreateCallback", "QBCore.Functions.TriggerClientCallback", "QBCore.Functions.CreateClientCallback", "lib.callback.await", "lib.callback.register":
+					arg := callArgument(doc, call, 0)
+					if value, ok := doc.fiveMStaticEventName(arg, 0); ok && value != "" {
+						recordCallback(root, value, callee, s.getDocumentFiveMProfile(doc).Env(), Location{URI: doc.URI, Range: getNodeRange(doc.Tree, arg)})
+					}
+				}
+				direction := FiveMContractDirection("")
+				switch name {
+				case "SetConvar", "SetConvarReplicated", "SetConvarServerInfo":
+					direction = FiveMContractLuaToHost
+				case "GetConvar", "GetConvarBool", "GetConvarInt", "GetConvarFloat":
+					direction = FiveMContractHostToLua
+				}
+				if direction != "" && doc.referenceAt(call.Left) == ast.InvalidNode {
+					arg := callArgument(doc, call, 0)
+					if value, ok := doc.fiveMStaticEventName(arg, 0); ok && value != "" {
+						if convars[value] == nil {
+							convars[value] = map[convarRef]Location{}
+						}
+						ref := convarRef{root, direction}
+						loc := Location{URI: doc.URI, Range: getNodeRange(doc.Tree, arg)}
+						old := convars[value][ref]
+						if old.URI == "" || loc.URI < old.URI || loc.URI == old.URI && (loc.Range.Start.Line < old.Range.Start.Line || loc.Range.Start.Line == old.Range.Start.Line && loc.Range.Start.Character < old.Range.Start.Character) {
+							convars[value][ref] = loc
+						}
+					}
+				}
 				isResourceCall := name == "GetResourceState" || name == "GetResourcePath" || name == "GetResourceMetadata" || name == "GetNumResourceMetadata" || name == "LoadResourceFile" || name == "SaveResourceFile" || name == "StartResource" || name == "StopResource" || name == "EnsureResource" || name == "RefreshResource" || name == "require"
 				if isResourceCall && doc.referenceAt(call.Left) == ast.InvalidNode {
 					arg := callArgument(doc, call, 0)
@@ -207,7 +276,32 @@ func (s *Server) workspaceResourceGraph(overlays map[string]string) workspaceGra
 					continue
 				}
 			}
-			setLocation(add(root, name, "export", name), Location{URI: doc.URI, Range: getNodeRange(doc.Tree, ast.NodeID(i))})
+			loc := Location{URI: doc.URI, Range: getNodeRange(doc.Tree, ast.NodeID(i))}
+			setLocation(add(root, name, "export", name), loc)
+			if n.Parent == ast.InvalidNode || int(n.Parent) >= len(doc.Tree.Nodes) {
+				continue
+			}
+			parent := doc.Tree.Nodes[n.Parent]
+			if parent.Left != ast.NodeID(i) || parent.Right == ast.InvalidNode || int(parent.Right) >= len(doc.Tree.Nodes) {
+				continue
+			}
+			member := ""
+			switch parent.Kind {
+			case ast.KindMethodCall:
+				member = string(doc.nodeSource(parent.Right))
+			case ast.KindMemberExpr, ast.KindIndexExpr:
+				if parent.Parent == ast.InvalidNode || int(parent.Parent) >= len(doc.Tree.Nodes) || doc.Tree.Nodes[parent.Parent].Kind != ast.KindCallExpr || doc.Tree.Nodes[parent.Parent].Left != n.Parent {
+					continue
+				}
+				if parent.Kind == ast.KindIndexExpr {
+					member, _ = doc.fiveMStaticEventName(parent.Right, 0)
+				} else {
+					member = string(doc.nodeSource(parent.Right))
+				}
+			}
+			if member != "" {
+				setLocation(add(root, name, "export", name+":"+member), Location{URI: doc.URI, Range: getNodeRange(doc.Tree, n.Parent)})
+			}
 		}
 	}
 	for root, node := range graph.ByRoot {
@@ -232,6 +326,50 @@ func (s *Server) workspaceResourceGraph(overlays map[string]string) workspaceGra
 			}
 		})
 		s.graphForeignScripts(node, overlays, func(path, source string, env FileEnv) {
+			if strings.EqualFold(filepath.Ext(path), ".dll") {
+				declaration, name := s.graphDotNetDeclaration(node, path, env)
+				if name != "" && !compiledByRoot[root][name] {
+					compiledByRoot[root][name] = true
+					index := nodeIndexes[root]
+					result.Nodes[index].Unanalysed = append(result.Nodes[index].Unanalysed, name)
+				}
+				for _, name := range graphDotNetHandlers([]byte(source)) {
+					if events[name] == nil {
+						events[name] = map[eventRef]Location{}
+					}
+					ref := eventRef{root, FiveMEventRegisterNet, env}
+					old := events[name][ref]
+					if old.URI == "" || declaration.URI != "" && (declaration.URI < old.URI || declaration.URI == old.URI && (declaration.Range.Start.Line < old.Range.Start.Line || declaration.Range.Start.Line == old.Range.Start.Line && declaration.Range.Start.Character < old.Range.Start.Character)) {
+						events[name][ref] = declaration
+					}
+				}
+				for _, call := range graphDotNetCalls([]byte(source)) {
+					if call.convarDir != "" && call.name != "" {
+						if convars[call.name] == nil {
+							convars[call.name] = map[convarRef]Location{}
+						}
+						ref := convarRef{root, call.convarDir}
+						old := convars[call.name][ref]
+						if old.URI == "" || declaration.URI != "" && (declaration.URI < old.URI || declaration.URI == old.URI && (declaration.Range.Start.Line < old.Range.Start.Line || declaration.Range.Start.Line == old.Range.Start.Line && declaration.Range.Start.Character < old.Range.Start.Character)) {
+							convars[call.name][ref] = declaration
+						}
+						continue
+					}
+					if call.resourceOp != "" {
+						setLocation(add(root, call.name, "resource", call.resourceOp), declaration)
+						continue
+					}
+					if events[call.name] == nil {
+						events[call.name] = map[eventRef]Location{}
+					}
+					ref := eventRef{root, call.kind, env}
+					old := events[call.name][ref]
+					if old.URI == "" || declaration.URI != "" && (declaration.URI < old.URI || declaration.URI == old.URI && (declaration.Range.Start.Line < old.Range.Start.Line || declaration.Range.Start.Line == old.Range.Start.Line && declaration.Range.Start.Character < old.Range.Start.Character)) {
+						events[call.name][ref] = declaration
+					}
+				}
+				return
+			}
 			facts := graphForeignFacts(source)
 			if len(facts) == 0 {
 				return
@@ -242,7 +380,25 @@ func (s *Server) workspaceResourceGraph(overlays map[string]string) workspaceGra
 				switch fact.kind {
 				case "export":
 					setLocation(add(root, fact.name, "export", fact.name), loc)
-				case "trigger", "triggerNet", "triggerServer", "triggerClient", "handler", "handlerNet":
+					if fact.detail != "" {
+						setLocation(add(root, fact.name, "export", fact.name+":"+fact.detail), loc)
+					}
+				case "convarRead", "convarWrite":
+					if convars[fact.name] == nil {
+						convars[fact.name] = map[convarRef]Location{}
+					}
+					direction := FiveMContractHostToLua
+					if fact.kind == "convarWrite" {
+						direction = FiveMContractLuaToHost
+					}
+					ref := convarRef{root, direction}
+					old := convars[fact.name][ref]
+					if old.URI == "" || loc.URI < old.URI || loc.URI == old.URI && (loc.Range.Start.Line < old.Range.Start.Line || loc.Range.Start.Line == old.Range.Start.Line && loc.Range.Start.Character < old.Range.Start.Character) {
+						convars[fact.name][ref] = loc
+					}
+				case "callbackTriggerServer", "callbackRegisterServer", "callbackTriggerClient", "callbackRegisterClient", "callbackAwait", "callbackRegister":
+					recordCallback(root, fact.name, fact.kind, env, loc)
+				case "trigger", "triggerNet", "triggerServer", "triggerClient", "handler", "handlerNet", "triggerCallback", "handlerCallback":
 					if events[fact.name] == nil {
 						events[fact.name] = map[eventRef]Location{}
 					}
@@ -252,6 +408,10 @@ func (s *Server) workspaceResourceGraph(overlays map[string]string) workspaceGra
 						refs = append(refs, eventRef{root, FiveMEventAddHandler, env})
 					case "handlerNet":
 						refs = append(refs, eventRef{root, FiveMEventRegisterNet, env})
+					case "handlerCallback":
+						refs = append(refs, eventRef{root, FiveMFrameworkRegisterServerCallback, env})
+					case "triggerCallback":
+						refs = append(refs, eventRef{root, FiveMFrameworkTriggerServerCallback, env})
 					case "triggerServer":
 						refs = append(refs, eventRef{root, FiveMEventTriggerServer, env})
 					case "triggerClient":
@@ -293,12 +453,33 @@ func (s *Server) workspaceResourceGraph(overlays map[string]string) workspaceGra
 						continue
 					}
 					edge := workspaceGraphEdge{from.root, to.root, "event", name}
+					if from.kind == FiveMFrameworkTriggerServerCallback {
+						edge.Kind = "callback"
+					}
 					if !edges[edge] {
 						edges[edge] = true
 						result.Edges = append(result.Edges, edge)
 					}
 					setLocation(edge, refs[from])
 				}
+			}
+		}
+	}
+	for name, refs := range callbacks {
+		for _, from := range refs {
+			if !from.trigger {
+				continue
+			}
+			for _, to := range refs {
+				if to.trigger || from.targetEnv != to.targetEnv {
+					continue
+				}
+				edge := workspaceGraphEdge{from.root, to.root, "callback", name}
+				if !edges[edge] {
+					edges[edge] = true
+					result.Edges = append(result.Edges, edge)
+				}
+				setLocation(edge, from.loc)
 			}
 		}
 	}
@@ -319,6 +500,9 @@ func (s *Server) workspaceResourceGraph(overlays map[string]string) workspaceGra
 				setLocation(edge, refs[from])
 			}
 		}
+	}
+	for i := range result.Nodes {
+		sort.Strings(result.Nodes[i].Unanalysed)
 	}
 	sort.Slice(result.Nodes, func(i, j int) bool { return result.Nodes[i].ID < result.Nodes[j].ID })
 	sort.Slice(result.Edges, func(i, j int) bool {
@@ -370,5 +554,7 @@ func (s *Server) handleWorkspaceResourceGraph(req Request) {
 		}
 		overlays[path] = overlay.Text
 	}
-	WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: s.workspaceResourceGraph(overlays)})
+	graph := s.workspaceResourceGraph(overlays)
+	s.addWorkspaceCodeContracts(&graph)
+	WriteMessage(s.Writer, Response{RPC: "2.0", ID: req.ID, Result: graph})
 }

@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { openResourceGraph, graphLayout, graphFocusLayout, graphFocusSegments } = require("./resource_graph");
+const { openResourceGraph, graphLayout, graphFocusLayout, graphFocusSegments, graphFilterEdges } = require("./resource_graph");
 
 const layout = graphLayout([
  {id:"file:///workspace/resources/%5Bfl%5D/%5Bcore%5D/a",name:"a",manifest:"a"},
@@ -23,6 +23,17 @@ const segments = graphFocusSegments([{from:b,to:a},{from:b,to:a},{from:d,to:a},{
 assert.equal(segments.filter(segment => segment.arrow && segment.direction === 'incoming').length, 2);
 assert.equal(segments.filter(segment => segment.arrow && segment.direction === 'outgoing').length, 1);
 assert.equal(new Set(segments.map(segment => JSON.stringify(segment))).size, segments.length);
+const relations = [{from:'a',to:'b',kind:'event'},{from:'b',to:'a',kind:'event'},{from:'a',to:'a',kind:'export'},{from:'b',to:'c',kind:'event'}];
+assert.deepEqual(graphFilterEdges(relations, '', 'all', 'a'), relations);
+assert.deepEqual(graphFilterEdges(relations, 'event', 'incoming', 'a'), [relations[1]]);
+assert.deepEqual(graphFilterEdges(relations, '', 'outgoing', 'a'), [relations[0], relations[2]]);
+assert.deepEqual(graphFilterEdges(relations, 'export', 'incoming', 'a'), [relations[2]]);
+assert.deepEqual(graphFilterEdges(relations, 'event', 'incoming', ''), [relations[0], relations[1], relations[3]]);
+const named = [{from:'a',to:'b',kind:'event',detail:'esx:openMenu'},{from:'b',to:'a',kind:'event',detail:'esx:closeMenu'},{from:'a',to:'b',kind:'export',detail:'openMenu'},{from:'a',to:'c',kind:'event'}];
+assert.deepEqual(graphFilterEdges(named, 'event', 'outgoing', 'a', '  OPENmenu '), [named[0]]);
+assert.deepEqual(graphFilterEdges(named, '', 'incoming', 'a', 'close'), [named[1]]);
+assert.deepEqual(graphFilterEdges(named, '', 'all', '', 'missing'), []);
+assert.deepEqual(graphFilterEdges(named, '', 'all', '', ' '), named);
 
 (async () => {
  let receive, displayed, sent, request;

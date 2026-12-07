@@ -10,8 +10,8 @@ import (
 )
 
 type graphForeignFact struct {
-	kind, name string
-	start, end int
+	kind, name, detail string
+	start, end         int
 }
 type graphForeignToken struct {
 	value      string
@@ -239,21 +239,48 @@ func graphForeignFacts(src string) []graphForeignFact {
 			}
 			// CommonJS assigns exports.name; FiveM invokes a member of the target resource.
 			members := 0
-			for next > 0 && next+1 < len(tokens) {
-				if tokens[next].value == "." && !tokens[next+1].literal && tokens[next+1].value != "" {
+			member := ""
+			for next > 0 && next < len(tokens) {
+				if next+1 < len(tokens) && tokens[next].value == "." && !tokens[next+1].literal && tokens[next+1].value != "" {
+					if members == 0 {
+						member = tokens[next+1].value
+					}
 					next += 2
 					members++
 					continue
 				}
-				if next+2 < len(tokens) && tokens[next].value == "[" && tokens[next+1].literal && tokens[next+2].value == "]" {
-					next += 3
+				if tokens[next].value == "[" {
+					depth, end := 0, -1
+					for j := next; j < len(tokens); j++ {
+						switch tokens[j].value {
+						case "[":
+							depth++
+						case "]":
+							depth--
+							if depth == 0 {
+								end = j
+							}
+						}
+						if end >= 0 {
+							break
+						}
+					}
+					if end <= next+1 {
+						break
+					}
+					if members == 0 {
+						if value, last, ok := graphStringExpression(tokens, next+1, bindings); ok && last == end {
+							member = value
+						}
+					}
+					next = end + 1
 					members++
 					continue
 				}
 				break
 			}
 			if target != "" && members > 0 && next < len(tokens) && tokens[next].value == "(" {
-				out = append(out, graphForeignFact{kind: "export", name: target, start: t.start, end: t.end})
+				out = append(out, graphForeignFact{kind: "export", name: target, detail: member, start: t.start, end: t.end})
 			}
 		}
 		if t.value == "EventHandlers" && i+2 < len(tokens) && tokens[i+1].value == "[" {
@@ -261,7 +288,14 @@ func graphForeignFacts(src string) []graphForeignFact {
 				out = append(out, graphForeignFact{kind: "handlerNet", name: value, start: t.start, end: t.end})
 			}
 		}
-		if i+2 >= len(tokens) || tokens[i+1].value != "(" || (i > 0 && tokens[i-1].value == "." && !(i > 1 && tokens[i-2].value == "API")) {
+		frameworkCallback := t.value == "TriggerServerCallback" || t.value == "RegisterServerCallback"
+		if i >= 4 && tokens[i-4].value == "QBCore" && tokens[i-3].value == "." && tokens[i-2].value == "Functions" && tokens[i-1].value == "." {
+			frameworkCallback = t.value == "TriggerCallback" || t.value == "CreateCallback" || t.value == "TriggerClientCallback" || t.value == "CreateClientCallback"
+		}
+		if i >= 4 && tokens[i-4].value == "lib" && tokens[i-3].value == "." && tokens[i-2].value == "callback" && tokens[i-1].value == "." {
+			frameworkCallback = t.value == "await" || t.value == "register"
+		}
+		if i+2 >= len(tokens) || tokens[i+1].value != "(" || (i > 0 && tokens[i-1].value == "." && !(i > 1 && tokens[i-2].value == "API") && !frameworkCallback) {
 			continue
 		}
 		arg := i + 2
@@ -294,8 +328,14 @@ func graphForeignFacts(src string) []graphForeignFact {
 		switch t.value {
 		case "emit", "TriggerEvent":
 			kind = "trigger"
-		case "emitNet":
-			kind = "triggerNet"
+		case "emitNet", "TriggerLatentServerEvent", "TriggerLatentClientEvent":
+			if t.value == "TriggerLatentServerEvent" {
+				kind = "triggerServer"
+			} else if t.value == "TriggerLatentClientEvent" {
+				kind = "triggerClient"
+			} else {
+				kind = "triggerNet"
+			}
 		case "TriggerServerEvent":
 			kind = "triggerServer"
 		case "TriggerClientEvent":
@@ -304,6 +344,26 @@ func graphForeignFacts(src string) []graphForeignFact {
 			kind = "handler"
 		case "onNet", "RegisterNetEvent", "EventHandler", "EventHandlerAttribute":
 			kind = "handlerNet"
+		case "TriggerServerCallback":
+			kind = "triggerCallback"
+		case "RegisterServerCallback":
+			kind = "handlerCallback"
+		case "TriggerCallback":
+			kind = "callbackTriggerServer"
+		case "CreateCallback":
+			kind = "callbackRegisterServer"
+		case "TriggerClientCallback":
+			kind = "callbackTriggerClient"
+		case "CreateClientCallback":
+			kind = "callbackRegisterClient"
+		case "await":
+			kind = "callbackAwait"
+		case "register":
+			kind = "callbackRegister"
+		case "GetConvar", "GetConvarBool", "GetConvarInt", "GetConvarFloat":
+			kind = "convarRead"
+		case "SetConvar", "SetConvarReplicated", "SetConvarServerInfo":
+			kind = "convarWrite"
 		case "GetResourceState", "GetResourcePath", "GetResourceMetadata", "GetNumResourceMetadata", "LoadResourceFile", "SaveResourceFile", "StartResource", "StopResource":
 			kind = "resource:" + t.value
 		}
@@ -353,7 +413,7 @@ func (s *Server) graphForeignScripts(node *FiveMResourceGraphNode, overlays map[
 				continue
 			}
 			ext := strings.ToLower(filepath.Ext(p))
-			if ext != "" && ext != ".js" && ext != ".ts" && ext != ".cs" && !strings.ContainsAny(ext, "*?") {
+			if ext != "" && ext != ".js" && ext != ".ts" && ext != ".cs" && ext != ".dll" && !strings.ContainsAny(ext, "*?") {
 				continue
 			}
 			patterns[scriptPattern{root, p, env}] = true
@@ -374,8 +434,29 @@ func (s *Server) graphForeignScripts(node *FiveMResourceGraphNode, overlays map[
 		}
 		seen[key] = true
 		ext := strings.ToLower(filepath.Ext(path))
-		if ext != ".js" && ext != ".ts" && ext != ".cs" {
+		if ext != ".js" && ext != ".ts" && ext != ".cs" && ext != ".dll" {
 			return
+		}
+		if ext == ".dll" {
+			info, err := os.Lstat(path)
+			if err != nil || !info.Mode().IsRegular() {
+				return
+			}
+			if info.Size() > 16<<20 || s.MaxFileSize > 0 && info.Size() > s.MaxFileSize {
+				if !pathWithinDirectory(path, root) || s.isIgnored(path, filepath.Base(path)) {
+					return
+				}
+				for dir := filepath.Dir(path); dir != root && pathWithinDirectory(dir, root); dir = filepath.Dir(dir) {
+					if s.isIgnored(dir, filepath.Base(dir)) {
+						return
+					}
+				}
+				if real, err := filepath.EvalSymlinks(path); err != nil || real != path {
+					return
+				}
+				visit(path, "", env)
+				return
+			}
 		}
 		if source, ok := s.graphReadSource(root, path, overlays); ok {
 			visit(path, source, env)
