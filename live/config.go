@@ -15,10 +15,14 @@ import (
 	"time"
 )
 
-// ConfigEnv names the only variable that enables live control. The file is
-// never discovered inside a workspace: a cloned repository must not be able to
-// start processes or reach a server by shipping a configuration.
+// ConfigEnv names the configuration file. Without it, the file written by the
+// guided setup in the user's home directory is used. The file is never
+// discovered inside a workspace: a cloned repository must not be able to start
+// processes or reach a server by shipping a configuration.
 const ConfigEnv = "LUGO_LIVE_CONFIG"
+
+// ConfigOff as the value of ConfigEnv disables live control and its setup.
+const ConfigOff = "off"
 
 // Secret references a credential without storing it in the configuration.
 type Secret struct {
@@ -53,11 +57,15 @@ func (s Secret) Resolve() (string, error) {
 type Config struct {
 	// Environment must be "development". It is a deliberate statement by the
 	// user that everything listed below may be controlled by an agent.
-	Environment string          `json:"environment"`
-	Server      ServerConfig    `json:"server"`
-	Companion   CompanionConfig `json:"companion"`
-	Clients     []ClientConfig  `json:"clients"`
-	Limits      LimitsConfig    `json:"limits"`
+	Environment string `json:"environment"`
+	// Workspaces lists the directories where live control is active. Empty
+	// means every workspace. The guided setup always fills it, because its file
+	// is found without any variable.
+	Workspaces []string        `json:"workspaces,omitempty"`
+	Server     ServerConfig    `json:"server"`
+	Companion  CompanionConfig `json:"companion"`
+	Clients    []ClientConfig  `json:"clients"`
+	Limits     LimitsConfig    `json:"limits"`
 	// Tools limits which actions become MCP tools, by feature ("player") or
 	// action ("server.command"), for clients that accept few tools. Scenarios
 	// can still use every action. Empty exposes everything.
@@ -101,7 +109,7 @@ type ProcessConfig struct {
 
 // CompanionConfig locates the lugo_companion resource.
 type CompanionConfig struct {
-	// URL defaults to http://<server.address>/lugo_companion.
+	// URL defaults to http://<server.address>/lugo_companion for a local server.
 	URL   string `json:"url,omitempty"`
 	Token Secret `json:"token"`
 }
@@ -141,21 +149,67 @@ func (l LimitsConfig) ActionTimeout() time.Duration {
 	return time.Duration(l.ActionTimeoutSec) * time.Second
 }
 
+// ConfigPath returns the configuration file and whether ConfigEnv names it.
+// It is empty when live control is turned off or there is no home directory.
+func ConfigPath() (path string, explicit bool) {
+	switch path := os.Getenv(ConfigEnv); path {
+	case "":
+	case ConfigOff:
+		return "", true
+	default:
+		return path, true
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", false
+	}
+	return filepath.Join(home, ".lugo", "live.json"), false
+}
+
 // LoadConfig returns nil without error when live control is not enabled.
 func LoadConfig() (*Config, error) {
-	path := os.Getenv(ConfigEnv)
+	path, explicit := ConfigPath()
 	if path == "" {
 		return nil, nil
 	}
+	source := path
+	if explicit {
+		source = ConfigEnv
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", ConfigEnv, err)
+		if !explicit && errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("%s: %w", source, err)
 	}
 	config, err := ParseConfig(data)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", ConfigEnv, err)
+		return nil, fmt.Errorf("%s: %w", source, err)
 	}
 	return config, nil
+}
+
+// Covers reports whether live control is active in a workspace.
+func (c *Config) Covers(root string) bool {
+	if len(c.Workspaces) == 0 {
+		return true
+	}
+	root = realPath(root)
+	return slices.ContainsFunc(c.Workspaces, func(dir string) bool {
+		if !filepath.IsAbs(dir) {
+			return false
+		}
+		rel, err := filepath.Rel(realPath(dir), root)
+		return err == nil && filepath.IsLocal(rel)
+	})
+}
+
+func realPath(path string) string {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	return filepath.Clean(path)
 }
 
 // ParseConfig decodes, completes and validates a configuration.
@@ -172,7 +226,8 @@ func ParseConfig(data []byte) (*Config, error) {
 	if c.Environment != "development" {
 		return nil, errors.New(`environment must be "development": live control must not target a production server`)
 	}
-	if c.Companion.URL == "" && c.Server.Address != "" {
+	// A remote server has no safe default: plain HTTP would show the token.
+	if host, _, err := net.SplitHostPort(c.Server.Address); c.Companion.URL == "" && err == nil && IsLoopback(host) {
 		c.Companion.URL = "http://" + c.Server.Address + "/lugo_companion"
 	}
 	c.Companion.URL = strings.TrimRight(c.Companion.URL, "/")

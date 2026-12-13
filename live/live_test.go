@@ -3,6 +3,8 @@ package live
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,7 +13,7 @@ import (
 func TestParseConfigRefusesUnsafeTargets(t *testing.T) {
 	for name, tc := range map[string]struct{ config, want string }{
 		"production":       {`{"environment":"production"}`, "development"},
-		"clear text token": {`{"environment":"development","server":{"address":"203.0.113.4:30120"}}`, "https"},
+		"clear text token": {`{"environment":"development","companion":{"url":"http://203.0.113.4:30120/lugo_companion"}}`, "https"},
 		"unknown field":    {`{"environment":"development","tokn":1}`, "unknown field"},
 		"escaping dir":     {`{"environment":"development","scenarioDir":"../x"}`, "relative"},
 		"bad identifier":   {`{"environment":"development","clients":[{"name":"a","identifier":"me"}]}`, "identifier"},
@@ -28,6 +30,9 @@ func TestParseConfigRefusesUnsafeTargets(t *testing.T) {
 	}
 	if c.Companion.URL != "http://127.0.0.1:30120/lugo_companion" || c.Clients[0].DevToolsURL != "http://127.0.0.1:13172" {
 		t.Fatalf("defaults = %+v", c)
+	}
+	if c, err := ParseConfig([]byte(`{"environment":"development","server":{"address":"203.0.113.4:30120"}}`)); err != nil || c.Companion.URL != "" {
+		t.Fatalf("a remote server must not get a clear text default: %+v, %v", c, err)
 	}
 	if _, err := c.Client("other"); AsError(err).Code != CodeNotAllowed {
 		t.Fatalf("undeclared client: %v", err)
@@ -141,5 +146,28 @@ func TestRegistryHidesPanicValue(t *testing.T) {
 	r := testRegistry(LimitsConfig{MaxActions: 9, MaxMinutes: 5, ActionTimeoutSec: 5})
 	if _, err := r.Call(context.Background(), "test.panic", nil); err == nil || strings.Contains(err.Error(), "secret") {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestConfigIsFoundInHomeOnlyWhenNotTurnedOff(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv(ConfigEnv, "")
+	if c, err := LoadConfig(); c != nil || err != nil {
+		t.Fatalf("without a file: %v, %v", c, err)
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".lugo"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".lugo", "live.json"), []byte(`{"environment":"development"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := LoadConfig(); c == nil || err != nil {
+		t.Fatalf("the file of the guided setup is ignored: %v, %v", c, err)
+	}
+	t.Setenv(ConfigEnv, ConfigOff)
+	if c, err := LoadConfig(); c != nil || err != nil {
+		t.Fatalf("turned off: %v, %v", c, err)
 	}
 }

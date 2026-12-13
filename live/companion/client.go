@@ -47,7 +47,8 @@ func New(env *live.Env) *Client {
 
 func (c *Client) baseURL() (string, error) {
 	if c.env.Config == nil || c.env.Config.Companion.URL == "" {
-		return "", live.Errorf(live.CodeNotConfigured, "companion.url or server.address is not set in the live configuration")
+		return "", live.Errorf(live.CodeNotConfigured, "companion.url is not set in the live configuration").
+			WithHint("It is only optional for a server on this computer. For a remote one, the server console command web_baseUrl shows its HTTPS address: use https://<that address>/lugo_companion, or an SSH tunnel.")
 	}
 	return c.env.Config.Companion.URL, nil
 }
