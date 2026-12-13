@@ -51,9 +51,17 @@ func (winHotkeys) Listen(ctx context.Context, press func()) error {
 		var msg winMsg
 		procPeekMessage.Call(uintptr(unsafe.Pointer(&msg)), 0, wmQuit, wmQuit, 0) // creates the queue
 		thread := windows.GetCurrentThreadId()
-		if r, _, err := procRegisterHotKey.Call(0, hotkeyID, modControl|modAlt|modNoRepeat, vkF12); r == 0 {
-			registered <- err
-			return
+		// The previous configuration may still be releasing the hotkey.
+		for attempt := 0; ; attempt++ {
+			r, _, err := procRegisterHotKey.Call(0, hotkeyID, modControl|modAlt|modNoRepeat, vkF12)
+			if r != 0 {
+				break
+			}
+			if attempt == 5 {
+				registered <- err
+				return
+			}
+			time.Sleep(200 * time.Millisecond)
 		}
 		defer procUnregisterHotKey.Call(0, hotkeyID)
 		registered <- nil
