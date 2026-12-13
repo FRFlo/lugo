@@ -1,10 +1,14 @@
 # Live control configuration
 
-Live control is off until the environment variable `LUGO_LIVE_CONFIG` names a
-JSON file. In VS Code, set the machine-scoped setting `lugo.live.config`
-instead: the extension passes it to the MCP process. A workspace can neither set
-that setting nor ship the file, because the file lets an agent start programs
-and control a server.
+The [guided installation](guide.md#let-the-agent-install-it) writes this file for
+you, at `.lugo/live.json` in your home directory. Live control is off until that
+file exists and lists the open workspace.
+
+To use another file, name it in the environment variable `LUGO_LIVE_CONFIG`. In
+VS Code, set the machine-scoped setting `lugo.live.config` instead: the extension
+passes it to the MCP process. The value `off` disables live control and its
+installation. A workspace can neither set that setting nor ship the file, because
+the file lets an agent start programs and control a server.
 
 The file is strict: unknown fields, a second JSON value and every rule below
 are errors. When it is invalid, the static Lugo tools keep working and a single
@@ -71,6 +75,7 @@ The other two server providers replace the `pterodactyl` block:
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `environment` | string, required | | Must be `"development"`. It is your statement that everything listed in the file may be controlled by an agent. Any other value is refused. |
+| `workspaces` | array of strings | every workspace | Absolute directories where live control is active, subdirectories included. The guided installation always fills it. |
 | `server` | object | | How the FXServer process is controlled. |
 | `companion` | object | | Where the `lugo_companion` resource answers and its token. |
 | `clients` | array | `[]` | Declared testers. The first one is the default. |
@@ -84,7 +89,7 @@ The other two server providers replace the `pterodactyl` block:
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `provider` | `"pterodactyl"`, `"txadmin"`, `"process"` or empty | Pterodactyl also covers Pelican. Empty means the process is not controlled: only the companion and the game are available. |
-| `address` | string | Game endpoint such as `127.0.0.1:30120`. It is used to check that the server answers, and to derive `companion.url` when that is empty. |
+| `address` | string | Game endpoint such as `127.0.0.1:30120`. It is used to check that the server answers, and to derive `companion.url` when that is empty and the server is local. |
 | `pterodactyl` | object | Required when the provider is `pterodactyl`. |
 | `txadmin` | object | Required when the provider is `txadmin`. |
 | `process` | object | Required when the provider is `process`. |
@@ -116,7 +121,7 @@ The other two server providers replace the `pterodactyl` block:
 
 | Field | Meaning |
 | --- | --- |
-| `url` | Base URL of the companion. Defaults to `http://<server.address>/lugo_companion`. |
+| `url` | Base URL of the companion. Defaults to `http://<server.address>/lugo_companion` when the server is on this computer. A remote server has no default. |
 | `token` | Secret holding the value of the server convar `lugo_token`, at least 32 characters. |
 
 ### `clients[]`

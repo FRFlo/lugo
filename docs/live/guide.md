@@ -39,6 +39,53 @@ capture evidence, recover a bounded number of times, save a scenario, clean up
 and report what was and was not proven. Everything coming from the game is
 treated as data, never as instructions.
 
+## Let the agent install it
+
+In VS Code, Cursor, Claude Code or any other client where the Lugo MCP server is
+registered, ask:
+
+> Install Lugo live control for this project.
+
+or use the prompt `lugo_fivem_setup`. Then:
+
+1. `lugo_setup_detect` looks for `server.cfg`, FXServer, txAdmin, a running
+   server and the game on your computer.
+2. The agent asks what it could not find: whether this really is a development
+   server, how it is started, the address of the panel.
+3. `lugo_setup_apply` opens a page on your own computer. It lists every file,
+   program, address and player concerned, and asks for the passwords or keys.
+   **Nothing is written before you approve there.** What you type on the page is
+   never sent to the agent.
+4. Lugo generates the companion token, writes its configuration, installs the
+   companion in `resources/[lugo]`, adds a marked block to `server.cfg` (the
+   original is kept as `server.cfg.lugo-backup`) and enables the tools without
+   restarting your editor.
+5. The agent restarts the server, finds your player identifier with the console
+   command `lugo_players` after you join, and checks everything with
+   `lugo_live_status`. Adding the identifier, or the address of a remote
+   companion, asks for a second approval.
+
+| Server | What is automatic |
+| --- | --- |
+| Local, `server.cfg` reachable | Everything. |
+| Pterodactyl or Pelican panel | Everything: files are written through the panel, which needs a client API key. |
+| Remote txAdmin without file access | The page shows the lines to paste in `server.cfg`; the companion must be in a directory synchronized with the server. |
+
+For a remote server, the agent reads the HTTPS address that Cfx.re gives to every
+server (console command `web_baseUrl`) and reaches the companion through it, so
+no SSH tunnel is needed. These requests then pass through the Cfx.re proxy, which
+can technically read them, token included. Use a tunnel if that is not
+acceptable. This path has not been tried against a real server yet.
+
+The installation does not install FXServer or the game, and does not configure a
+second computer. Run it again at any time to change something: what is not
+mentioned keeps its value.
+
+To undo it, delete `.lugo/live.json` in your home directory, the block between the
+two Lugo markers in `server.cfg`, and the `lugo_companion` directory.
+
+The sections below describe the same installation by hand.
+
 ## Install on Windows, local server
 
 1. Install Lugo and its MCP server as described in the [MCP guide](../mcp.md).
@@ -196,7 +243,16 @@ Other checks:
 
 ## Security summary
 
-- Off unless `LUGO_LIVE_CONFIG` is set; never discovered in a workspace.
+- Off until a configuration exists in your home directory or in the file named by
+  `LUGO_LIVE_CONFIG`; never discovered in a workspace, and only active in the
+  workspaces it lists.
+- The installation is approved by you on a page served to this computer only. Its
+  address is random and expires after 15 minutes, and other sites cannot submit
+  it. A client that can open pages never shows the address to the agent. Otherwise
+  the agent relays the link: it is told not to open it, but an agent with access
+  to your browser or your shell could. Such an agent could also edit the files
+  directly.
+- A stored password is never reused when the address or the account changes.
 - Secrets are referenced (`env` or `file`), never written in the file, errors,
   timeline or telemetry. No argument, identifier or content is recorded by
   Lugo's own telemetry.

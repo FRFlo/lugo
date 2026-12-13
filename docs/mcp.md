@@ -37,4 +37,4 @@ MCP workspace freshness hashes the contents and workspace-relative paths of ever
 
 ## Live control
 
-Setting `LUGO_LIVE_CONFIG` (or the VS Code user setting `lugo.live.config`) adds tools that operate a development FiveM server and game client, and the `lugo_fivem_autopilot` prompt. Without it nothing changes. See the [live control guide](live/guide.md) and its [configuration reference](live/configuration.md). This part has not been validated against a real game.
+An agent can install live control for you: ask it to "install Lugo live control", or use the `lugo_fivem_setup` prompt. It detects what exists, asks the missing questions and opens a local page where you approve. Once installed, live control adds tools that operate a development FiveM server and game client, and the `lugo_fivem_autopilot` prompt. Before that only the three `lugo_setup_*` tools exist. `LUGO_LIVE_CONFIG` (or the VS Code user setting `lugo.live.config`) selects another configuration file, and `off` removes all of it. See the [live control guide](live/guide.md) and its [configuration reference](live/configuration.md). This part has not been validated against a real game.
