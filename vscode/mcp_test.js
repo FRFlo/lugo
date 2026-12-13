@@ -38,7 +38,7 @@ try {
 	workspace.workspaceFolders = [folder];
 	assert.equal(liveEnv("  /home/me/live.json ", true).LUGO_LIVE_CONFIG, "/home/me/live.json");
 	assert.equal(liveEnv("/home/me/live.json", undefined).LUGO_LIVE_CONFIG, "/home/me/live.json");
-	assert.equal("LUGO_LIVE_CONFIG" in liveEnv("/home/me/live.json", false), false);
+	assert.equal(liveEnv("/home/me/live.json", false).LUGO_LIVE_CONFIG, "off");
 	assert.equal("LUGO_LIVE_CONFIG" in liveEnv("", true), false);
 	assert.equal("LUGO_LIVE_CONFIG" in liveEnv(false, true), false);
 	assert.equal("LUGO_LIVE_CONFIG" in definitions[0].env, false);

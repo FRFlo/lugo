@@ -1181,7 +1181,7 @@
   "telemetry.open-journal": "ouvrir le journal de traces : %w",
   "telemetry.load-journal": "charger le journal de traces : %w",
   "telemetry.create-client": "créer le client PostHog : %w",
-  "setting.lugo.live.config": "Chemin du fichier de configuration du contrôle live (`LUGO_LIVE_CONFIG`). Vide, le contrôle live reste désactivé. Ce paramètre ne peut être défini que dans vos paramètres utilisateur ou machine, jamais par un espace de travail, car le fichier permet à un agent de piloter un serveur et de lancer des programmes. Voir docs/live/configuration.md.",
+  "setting.lugo.live.config": "Chemin du fichier de configuration du contrôle live (`LUGO_LIVE_CONFIG`). Vide, le fichier écrit par l’installation guidée dans votre dossier personnel est utilisé, s’il existe ; `off` désactive le contrôle live et son installation. Pour l’installer, demandez à votre agent ou utilisez le prompt `lugo_fivem_setup`. Ce paramètre ne peut être défini que dans vos paramètres utilisateur ou machine, jamais par un espace de travail, car le fichier permet à un agent de piloter un serveur et de lancer des programmes. Voir docs/live/configuration.md.",
   "cli.live_agent_usage": "usage : lugo --live-agent --listen <adresse> [--tls-cert <fichier> --tls-key <fichier>]",
   "cli.live_agent_listen": "Adresse d’écoute, par exemple 127.0.0.1:7979. Sans TLS, ce doit être une adresse de bouclage",
   "cli.live_agent_tls_cert": "Fichier du certificat TLS ; avec --tls-key, il permet d’écouter sur une interface réseau",
