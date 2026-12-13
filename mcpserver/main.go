@@ -52,8 +52,7 @@ type server struct {
 	observability     observability
 	codeActionsMu     sync.Mutex
 	issuedCodeActions map[string]issuedCodeAction
-	// liveStop ends live control; it is nil unless LUGO_LIVE_CONFIG is set.
-	liveStop context.CancelFunc
+	live              liveControl
 }
 
 type issuedCodeAction struct {

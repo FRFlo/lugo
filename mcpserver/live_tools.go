@@ -20,34 +20,22 @@ const (
 	maxLiveImage = 8 << 20
 )
 
-// registerLiveTools exposes live control. It does nothing, and starts no
-// goroutine, unless LUGO_LIVE_CONFIG is set. A broken configuration must not
-// take the static tools down: it leaves one tool that explains the problem.
+// registerLiveTools exposes the guided setup, and live control when a
+// configuration covers this workspace. A broken configuration must not take the
+// static tools down: it leaves one tool that explains the problem.
 func (s *server) registerLiveTools(m *mcp.Server) {
 	config, err := live.LoadConfig()
-	if config == nil && err == nil {
-		return
-	}
+	s.registerLiveSetup(m)
 	if err == nil {
-		ctx, cancel := context.WithCancel(context.Background())
-		var env *live.Env
-		if env, err = features.Start(ctx, config, newLiveWorkspace(s)); err == nil {
-			s.liveStop = cancel
-			s.registerLiveActions(m, env)
-			s.registerLivePrompt(m)
+		if config == nil || !config.Covers(s.root) {
 			return
 		}
-		cancel()
+		if err = s.startLive(m, config); err == nil {
+			return
+		}
 	}
 	log.Printf("live control disabled: %v", err)
 	s.registerLiveError(m, err)
-}
-
-// stopLive ends the background work of live control.
-func (s *server) stopLive() {
-	if s.liveStop != nil {
-		s.liveStop()
-	}
 }
 
 func (s *server) registerLiveError(m *mcp.Server, cause error) {
@@ -61,17 +49,20 @@ func (s *server) registerLiveError(m *mcp.Server, cause error) {
 	})
 }
 
-func (s *server) registerLiveActions(m *mcp.Server, env *live.Env) {
+// registerLiveActions returns the names of the tools it exposed.
+func (s *server) registerLiveActions(m *mcp.Server, env *live.Env) (names []string) {
 	for _, action := range env.Registry.Actions() {
 		if !env.Config.Exposes(action.Name) {
 			continue
 		}
+		names = append(names, features.ToolName(action.Name))
 		s.liveTool(m, &mcp.Tool{
 			Name: features.ToolName(action.Name), Description: s.message("live.action." + action.Name),
 			InputSchema: action.Input,
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: action.ReadOnly, DestructiveHint: ptr(destructive(action)), OpenWorldHint: ptr(true)},
 		}, s.liveHandler(env, action.Name, s.message))
 	}
+	return names
 }
 
 // destructive marks what loses development state: restarts and data resets.

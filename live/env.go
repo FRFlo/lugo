@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 )
 
 func bytesReader(data []byte) io.Reader { return bytes.NewReader(data) }
@@ -59,6 +60,9 @@ type Env struct {
 	Workspace Workspace
 	// Context ends with the MCP server. Background readers must stop with it.
 	Context context.Context
+	// Closing holds what must end before live control may start again, such as
+	// a server process started by Lugo.
+	Closing sync.WaitGroup
 }
 
 // Feature registers the actions of one package and starts its background work.

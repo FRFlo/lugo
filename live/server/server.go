@@ -25,7 +25,7 @@ func Register(env *live.Env) error {
 	s.parser = console.NewParser(env.Workspace.Resolve)
 	env.Registry.Add(s.actions()...)
 	if s.p != nil {
-		go s.p.stream(env.Context, sink{line: s.feed, state: s.recordState})
+		env.Closing.Go(func() { s.p.stream(env.Context, sink{line: s.feed, state: s.recordState}) })
 		go s.flushLoop(env.Context)
 	}
 	if env.Config.Server.Address != "" {
