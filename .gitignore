@@ -6,6 +6,7 @@
 !vscode/package.json
 !vscode/package.nls*.json
 !localization/*.json
+!live/scenario/schema.json
 !vscode/package-lock.json
 !vscode/language-configuration.json
 !vscode/snippets/fivem.json
