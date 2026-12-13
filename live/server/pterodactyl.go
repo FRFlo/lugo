@@ -39,40 +39,49 @@ func newPterodactyl(config *live.PterodactylConfig) *pterodactyl {
 func (p *pterodactyl) name() string { return "pterodactyl" }
 
 func (p *pterodactyl) api(ctx context.Context, method, path string, body any, out any) error {
+	var encoded []byte
+	if body != nil {
+		encoded, _ = json.Marshal(body)
+	}
+	data, err := p.request(ctx, method, path, "application/json", encoded)
+	if err != nil || out == nil {
+		return err
+	}
+	return decodeJSON(data, out)
+}
+
+// request sends a raw body, nil for none, and returns the raw answer.
+func (p *pterodactyl) request(ctx context.Context, method, path, contentType string, body []byte) ([]byte, error) {
 	key, err := p.config.APIKey.Resolve()
 	if err != nil {
-		return live.Errorf(live.CodeNotConfigured, "server.pterodactyl.apiKey: %v", err)
+		return nil, live.Errorf(live.CodeNotConfigured, "server.pterodactyl.apiKey: %v", err)
 	}
 	var reader io.Reader
 	if body != nil {
-		data, _ := json.Marshal(body)
-		reader = bytes.NewReader(data)
+		reader = bytes.NewReader(body)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, p.base+"/api/client/servers/"+url.PathEscape(p.config.ServerID)+path, reader)
 	if err != nil {
-		return live.Errorf(live.CodeInvalid, "invalid panel URL")
+		return nil, live.Errorf(live.CodeInvalid, "invalid panel URL")
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 	}
 	resp, err := p.client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return nil, ctx.Err()
 		}
-		return live.Errorf(live.CodeUnavailable, "the panel is not reachable: %v", urlError(err))
+		return nil, live.Errorf(live.CodeUnavailable, "the panel is not reachable: %v", urlError(err))
 	}
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode >= 300 {
-		return httpFailure("the panel", resp.StatusCode, panelDetail(data))
+		return nil, httpFailure("the panel", resp.StatusCode, panelDetail(data))
 	}
-	if out != nil {
-		return decodeJSON(data, out)
-	}
-	return nil
+	return data, nil
 }
 
 // urlError drops the URL from a transport error.
