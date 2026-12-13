@@ -25,10 +25,10 @@ jobs:
         # Keep the module's minimum version while testing with the fixed runtime.
         go-version: '1.26.2'
 
-    - name: Install C compiler for race detector
+    - name: Install C compiler for race detector and Lua for the live companion tests
       run: |
         sudo apt-get update
-        sudo apt-get install --yes gcc
+        sudo apt-get install --yes gcc lua5.4
         gcc --version
 
     - name: Generate Lua native stubs
