@@ -47,6 +47,12 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "--live-agent" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		code := runLiveAgent(ctx, os.Args[2:], os.Getenv("LUGO_MCP_LOCALE"), os.Stderr)
+		stop()
+		os.Exit(code)
+	}
 	ciFlag, exitCode := parseCLI(os.Args[1:], os.Args[0], os.Getenv("LUGO_MCP_LOCALE"), os.Stderr)
 	if exitCode >= 0 {
 		os.Exit(exitCode)

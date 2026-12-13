@@ -3,7 +3,7 @@
 package localization
 
 import (
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"strings"
 )
@@ -14,8 +14,13 @@ var englishJSON []byte
 //go:embed fr.json
 var frenchJSON []byte
 
-var english = load(englishJSON)
-var french = load(frenchJSON)
+// Live control features keep one catalog pair each, live_<feature>.<locale>.json.
+//
+//go:embed live_*.json
+var liveCatalogs embed.FS
+
+var english = loadWithLive(englishJSON, "en")
+var french = loadWithLive(frenchJSON, "fr")
 var parserKeys = makeParserKeys()
 
 func makeParserKeys() map[string]string {
@@ -32,6 +37,31 @@ func load(data []byte) map[string]string {
 	var messages map[string]string
 	if err := json.Unmarshal(data, &messages); err != nil {
 		panic(err)
+	}
+	return messages
+}
+
+// loadWithLive merges the live control catalogs into the main one.
+func loadWithLive(data []byte, locale string) map[string]string {
+	messages := load(data)
+	entries, err := liveCatalogs.ReadDir(".")
+	if err != nil {
+		panic(err)
+	}
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), "."+locale+".json") {
+			continue
+		}
+		extra, err := liveCatalogs.ReadFile(entry.Name())
+		if err != nil {
+			panic(err)
+		}
+		for key, message := range load(extra) {
+			if _, exists := messages[key]; exists {
+				panic("localization: duplicate key " + key)
+			}
+			messages[key] = message
+		}
 	}
 	return messages
 }
