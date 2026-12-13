@@ -1,0 +1,298 @@
+package game
+
+import (
+	"context"
+	"encoding/json"
+	"net"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/FRFlo/lugo/live"
+)
+
+func TestActionSchemasAndFlags(t *testing.T) {
+	r := newRig(t, "127.0.0.1:1")
+	seen := map[string]live.Action{}
+	for _, a := range r.m.actions() {
+		var schema struct {
+			Type                 string `json:"type"`
+			AdditionalProperties bool   `json:"additionalProperties"`
+		}
+		if err := json.Unmarshal(a.Input, &schema); err != nil || schema.Type != "object" || schema.AdditionalProperties {
+			t.Errorf("%s: bad schema %s: %v", a.Name, a.Input, err)
+		}
+		if !a.Local {
+			t.Errorf("%s is not local", a.Name)
+		}
+		seen[a.Name] = a
+	}
+	if len(seen) != 14 || !seen["game.ensure_ready"].Restart || !seen["game.launch"].Restart || !seen["game.status"].ReadOnly || seen["game.key"].ReadOnly {
+		t.Fatalf("actions = %d", len(seen))
+	}
+}
+
+func TestDecidePolicy(t *testing.T) {
+	m := &manager{timing: timing{hungGrace: time.Second, startGrace: 10 * time.Second, connectRetry: 5 * time.Second}}
+	now := time.Now()
+	running := snapshot{Processes: []process{{10, "FiveM_b3258_GTAProcess.exe"}}, Window: &window{}}
+	for name, tc := range map[string]struct {
+		snap  snapshot
+		conn  connection
+		state ensureState
+		want  step
+	}{
+		"crash dialog":         {snapshot{Processes: running.Processes, Crashed: true}, connection{}, ensureState{}, stepRestart},
+		"not running":          {snapshot{}, connection{known: true}, ensureState{}, stepLaunch},
+		"just launched":        {snapshot{}, connection{known: true}, ensureState{lastOpen: now}, stepWait},
+		"start never finished": {snapshot{}, connection{known: true}, ensureState{lastOpen: now.Add(-time.Minute)}, stepLaunch},
+		"no window yet":        {snapshot{Processes: running.Processes}, connection{}, ensureState{windowSince: now}, stepWait},
+		"no window for long":   {snapshot{Processes: running.Processes}, connection{}, ensureState{windowSince: now.Add(-time.Minute)}, stepRestart},
+		"hung briefly":         {snapshot{Processes: running.Processes, Window: &window{Hung: true}}, connection{}, ensureState{hungSince: now}, stepWait},
+		"hung for long":        {snapshot{Processes: running.Processes, Window: &window{Hung: true}}, connection{}, ensureState{hungSince: now.Add(-time.Minute)}, stepRestart},
+		"disconnected":         {running, connection{known: true}, ensureState{}, stepConnect},
+		"connect in progress":  {running, connection{known: true}, ensureState{lastOpen: now}, stepWait},
+		"connect retry":        {running, connection{known: true}, ensureState{lastOpen: now.Add(-time.Minute)}, stepConnect},
+		"loading":              {running, connection{known: true, connected: true}, ensureState{}, stepWait},
+		"ready":                {running, connection{known: true, connected: true, spawned: true}, ensureState{}, stepReady},
+	} {
+		if got, why := m.decide(tc.snap, tc.conn, &tc.state, now); got != tc.want || why == "" {
+			t.Errorf("%s: step = %d (%s), want %d", name, got, why, tc.want)
+		}
+	}
+}
+
+func TestAddressRestriction(t *testing.T) {
+	r := newRig(t, "127.0.0.1:1")
+	for address, want := range map[string]string{"": "", "127.0.0.1:30120": "", "LOCALHOST:40000": "", "[::1]:30120": "", "evil.example.com:30120": live.CodeNotAllowed,
+		"127.0.0.1:30120/../x": live.CodeInvalid, "a b": live.CodeInvalid, "x;calc": live.CodeInvalid} {
+		got, err := r.m.address(address)
+		if want == "" && err != nil || want != "" && code(err) != want {
+			t.Errorf("%q: %q, %v", address, got, err)
+		}
+	}
+	if got, _ := r.m.address(""); got != "127.0.0.1:30120" {
+		t.Errorf("default = %q", got)
+	}
+	r.env.Config.Server.Address = ""
+	if _, err := r.m.address(""); code(err) != live.CodeNotConfigured {
+		t.Errorf("no address: %v", err)
+	}
+	if _, err := r.m.address("cfx.re:30120"); code(err) != live.CodeNotAllowed {
+		t.Errorf("remote without configuration: %v", err)
+	}
+}
+
+func TestStatusReportsTheGame(t *testing.T) {
+	r := newRig(t, "127.0.0.1:1")
+	r.state.set(true, true)
+	out, err := r.call(t, "game.status", `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := out.(statusResult)
+	if !s.Running || len(s.Processes) != 3-1 || s.Window == nil || !s.Window.Foreground || s.Window.Width != 200 || s.Connection != "connected" || s.Spawned == nil || !*s.Spawned || s.Console.Reachable {
+		t.Fatalf("status = %+v", s)
+	}
+	r.sys.mu.Lock()
+	r.sys.procs, r.sys.wins = nil, nil
+	r.sys.mu.Unlock()
+	s2, _ := r.call(t, "game.status", `{}`)
+	if st := s2.(statusResult); st.Running || st.Connection != "disconnected" {
+		t.Fatalf("stopped game: %+v", st)
+	}
+}
+
+// launchingGame makes Open start the game, which then connects by itself.
+func (r *rig) launchingGame(connectedAfter bool) {
+	r.sys.mu.Lock()
+	r.sys.procs, r.sys.wins, r.sys.fg = nil, nil, window{}
+	r.sys.onOpen = func(f *fakeSys, _, _ string) {
+		f.start()
+		r.state.set(connectedAfter, connectedAfter)
+	}
+	r.sys.mu.Unlock()
+}
+
+func TestConnectLaunchesAndConfirmsThroughTheCompanion(t *testing.T) {
+	r := newRig(t, "127.0.0.1:1")
+	r.launchingGame(true)
+	out, err := r.m.connect(context.Background(), r.target(), "127.0.0.1:30120", time.Second)
+	if err != nil || !out.Connected || !out.Spawned || out.AlreadyConnected {
+		t.Fatalf("%+v, %v", out, err)
+	}
+	if len(r.sys.opened) != 1 || r.sys.opened[0] != [2]string{"fivem://connect/127.0.0.1:30120", ""} {
+		t.Fatalf("opened = %v", r.sys.opened)
+	}
+}
+
+func TestConnectDoesNotHopeForTheBest(t *testing.T) {
+	r := newRig(t, "127.0.0.1:1")
+	r.launchingGame(false)
+	_, err := r.m.connect(context.Background(), r.target(), "127.0.0.1:30120", 80*time.Millisecond)
+	if code(err) != live.CodeTimeout {
+		t.Fatalf("err = %v", err)
+	}
+	// Without a companion nothing can be confirmed.
+	r.env.Registry = live.NewRegistry(r.cfg.Limits, r.env.Timeline)
+	if _, err := r.m.connect(context.Background(), r.target(), "127.0.0.1:30120", 80*time.Millisecond); code(err) != live.CodeNotConfigured {
+		t.Fatalf("no companion: %v", err)
+	}
+}
+
+func TestConnectWhenAlreadyConnectedDoesNothing(t *testing.T) {
+	r := newRig(t, "127.0.0.1:1")
+	r.state.set(true, true)
+	out, err := r.m.connect(context.Background(), r.target(), "127.0.0.1:30120", time.Second)
+	if err != nil || !out.AlreadyConnected || len(r.sys.opened) != 0 {
+		t.Fatalf("%+v %v opened=%v", out, err, r.sys.opened)
+	}
+}
+
+func TestLaunchUsesTheConfiguredExecutable(t *testing.T) {
+	r := newRig(t, "127.0.0.1:1")
+	r.launchingGame(false)
+	r.target().cfg.Game = `C:\FiveM\FiveM.exe`
+	out, err := r.m.launch(context.Background(), r.target(), "127.0.0.1:30120", time.Second)
+	if err != nil || !out.Launched || !out.Running {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if got := r.sys.opened[0]; got != [2]string{`C:\FiveM\FiveM.exe`, "fivem://connect/127.0.0.1:30120"} {
+		t.Fatalf("opened = %v", got)
+	}
+	// Already running: nothing is started again.
+	out, _ = r.m.launch(context.Background(), r.target(), "127.0.0.1:30120", time.Second)
+	if out.Launched || !out.Running || len(r.sys.opened) != 1 {
+		t.Fatalf("second launch: %+v", out)
+	}
+}
+
+func TestEnsureReadyRecoversFromACrash(t *testing.T) {
+	r := newRig(t, "127.0.0.1:1")
+	r.sys.mu.Lock()
+	r.sys.procs = []process{{10, "FiveM_b3258_GTAProcess.exe"}, {11, "CitizenFX_SubProcess_DumpServer.exe"}, {99, "notepad.exe"}}
+	r.sys.wins = []window{gameWin, {Handle: 300, PID: 11, Class: dialogClass, Exe: "CitizenFX_SubProcess_DumpServer.exe"}, notepadWin}
+	r.sys.mu.Unlock()
+	r.state.set(false, false)
+	r.sys.onOpen = func(f *fakeSys, _, _ string) {
+		f.start()
+		r.state.set(true, true)
+	}
+	out, err := r.m.ensureReady(context.Background(), r.target(), "127.0.0.1:30120", 2*time.Second)
+	if err != nil || !out.Ready || len(out.Steps) != 1 || !strings.HasPrefix(out.Steps[0], "restart: a crash dialog") {
+		t.Fatalf("%+v, %v", out, err)
+	}
+	slices.Sort(r.sys.terminated)
+	if !slices.Equal(r.sys.terminated, []uint32{10, 11}) {
+		t.Fatalf("terminated %v: only FiveM processes may be", r.sys.terminated)
+	}
+}
+
+func TestEnsureReadyReconnectsAndWaitsForTheSpawn(t *testing.T) {
+	r := newRig(t, "127.0.0.1:1")
+	r.state.set(false, false)
+	r.sys.onOpen = func(*fakeSys, string, string) {
+		r.state.set(true, false)
+		time.AfterFunc(40*time.Millisecond, func() { r.state.set(true, true) })
+	}
+	out, err := r.m.ensureReady(context.Background(), r.target(), "127.0.0.1:30120", 2*time.Second)
+	if err != nil || !out.Ready || len(out.Steps) != 1 || !strings.HasPrefix(out.Steps[0], "connect") || len(r.sys.terminated) != 0 {
+		t.Fatalf("%+v, %v, terminated=%v", out, err, r.sys.terminated)
+	}
+}
+
+func TestEnsureReadyReplacesAHungGame(t *testing.T) {
+	r := newRig(t, "127.0.0.1:1")
+	r.state.set(true, true)
+	hung := gameWin
+	hung.Hung = true
+	r.sys.mu.Lock()
+	r.sys.wins = []window{hung}
+	r.sys.mu.Unlock()
+	r.sys.onOpen = func(f *fakeSys, _, _ string) { f.start() }
+	out, err := r.m.ensureReady(context.Background(), r.target(), "127.0.0.1:30120", 2*time.Second)
+	if err != nil || !out.Ready || !strings.Contains(strings.Join(out.Steps, ";"), "does not respond") {
+		t.Fatalf("%+v, %v", out, err)
+	}
+}
+
+func TestEnsureReadyGivesUpAfterRepeatedFailures(t *testing.T) {
+	r := newRig(t, "127.0.0.1:1")
+	r.launchingGame(false)
+	r.sys.onOpen = func(f *fakeSys, _, _ string) {
+		f.start()
+		f.mu.Lock()
+		f.wins = []window{{Handle: 300, PID: 11, Class: dialogClass, Exe: "FiveM.exe"}}
+		f.mu.Unlock()
+	}
+	_, err := r.m.ensureReady(context.Background(), r.target(), "127.0.0.1:30120", 5*time.Second)
+	if code(err) != live.CodeFailed || len(r.sys.opened) != maxLaunches {
+		t.Fatalf("err = %v, opened %d times", err, len(r.sys.opened))
+	}
+}
+
+func TestCloseQuitsGracefullyWithoutTerminating(t *testing.T) {
+	server := startDevCon(t)
+	r := newRig(t, server.addr())
+	server.onCommand = func(_ net.Conn, command string) {
+		if command == "quit" {
+			r.sys.mu.Lock()
+			r.sys.procs, r.sys.wins = []process{{99, "notepad.exe"}}, nil
+			r.sys.mu.Unlock()
+		}
+	}
+	out, err := r.m.close(context.Background(), r.target(), time.Second)
+	if err != nil || out.Method != "quit" || !out.Closed || len(r.sys.terminated) != 0 {
+		t.Fatalf("%+v, %v, terminated=%v", out, err, r.sys.terminated)
+	}
+}
+
+func TestCloseTerminatesOnlyFiveMAfterTheDeadline(t *testing.T) {
+	server := startDevCon(t) // answers, but the game ignores quit
+	r := newRig(t, server.addr())
+	out, err := r.m.close(context.Background(), r.target(), 50*time.Millisecond)
+	if err != nil || out.Method != "terminated" || !out.Closed {
+		t.Fatalf("%+v, %v", out, err)
+	}
+	slices.Sort(r.sys.terminated)
+	if !slices.Equal(r.sys.terminated, []uint32{10, 11}) {
+		t.Fatalf("terminated %v", r.sys.terminated)
+	}
+	if out, _ := r.m.close(context.Background(), r.target(), time.Second); out.Method != "not_running" {
+		t.Fatalf("second close: %+v", out)
+	}
+}
+
+func TestCloseTerminatesImmediatelyWhenTheConsoleIsUnreachable(t *testing.T) {
+	r := newRig(t, "127.0.0.1:1")
+	start := time.Now()
+	out, err := r.m.close(context.Background(), r.target(), time.Minute)
+	if err != nil || out.Method != "terminated" || time.Since(start) > 2*time.Second {
+		t.Fatalf("%+v, %v after %s", out, err, time.Since(start))
+	}
+}
+
+func TestDisconnectIsConfirmed(t *testing.T) {
+	server := startDevCon(t)
+	r := newRig(t, server.addr())
+	r.state.set(true, true)
+	server.onCommand = func(_ net.Conn, command string) {
+		if command == "disconnect" {
+			r.state.set(false, false)
+		}
+	}
+	out, err := r.m.disconnect(context.Background(), r.target())
+	if err != nil || !out.Disconnected {
+		t.Fatalf("%+v %v", out, err)
+	}
+}
+
+func TestEverythingIsUnsupportedOffWindows(t *testing.T) {
+	r := newRig(t, "127.0.0.1:1")
+	r.m.p = newPlatform()
+	if _, err := r.call(t, "game.launch", `{}`); runtime.GOOS != "windows" && code(err) != live.CodeUnsupported {
+		t.Fatalf("err = %v", err)
+	}
+}
