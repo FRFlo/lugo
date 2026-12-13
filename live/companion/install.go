@@ -19,8 +19,13 @@ import (
 //go:embed resource
 var resourceFS embed.FS
 
-// marker proves that a directory was created by this installer.
-const marker = ".lugo_companion"
+// Marker proves that a directory was created by this installer.
+const Marker = ".lugo_companion"
+
+// ResourceName is the name of the resource and of its directory.
+const ResourceName = resourceName
+
+var markerText = []byte("Installed by Lugo companion.install. Remove this file to stop Lugo from updating the directory.\n")
 
 var versionPattern = regexp.MustCompile(`(?m)^version\s+'([^']+)'`)
 
@@ -40,7 +45,8 @@ type installArgs struct {
 	Overwrite bool   `json:"overwrite"`
 }
 
-type installResult struct {
+// InstallResult lists what an installation changed.
+type InstallResult struct {
 	Path      string   `json:"path"`
 	Created   []string `json:"created"`
 	Updated   []string `json:"updated"`
@@ -65,7 +71,35 @@ func (s *service) install(_ context.Context, raw json.RawMessage) (any, error) {
 	if a.Dir == "" || !filepath.IsLocal(rel) {
 		return nil, live.Errorf(live.CodeInvalid, "dir must be a path inside the workspace, such as resources/[local]")
 	}
-	root := s.env.Workspace.Root()
+	result, err := Install(s.env.Workspace.Root(), rel, a.Overwrite)
+	if err != nil {
+		return nil, err
+	}
+	result.ServerCfg = s.serverCfg()
+	result.Note = "Lugo did not edit server.cfg: add the lines above yourself, before any resource that should be traced, then restart the server or run ensure lugo_companion. The guided setup (lugo_setup_apply) can do it for you. Optional full trace: put shared_script '@lugo_companion/trace.lua' first in the fxmanifest of a resource to observe."
+	if len(result.Outdated) > 0 {
+		result.Note = "Some files differ from this Lugo version: call again with overwrite true to update them. " + result.Note
+	}
+	return result, nil
+}
+
+// Files returns the resource by slash-separated path, with its marker.
+func Files() (map[string][]byte, error) {
+	files := map[string][]byte{Marker: markerText}
+	err := fs.WalkDir(resourceFS, "resource", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := resourceFS.ReadFile(name)
+		files[strings.TrimPrefix(name, "resource/")] = data
+		return err
+	})
+	return files, err
+}
+
+// Install writes the resource into root/rel/lugo_companion. Only a directory
+// made by an earlier installation is ever written to.
+func Install(root, rel string, overwrite bool) (*InstallResult, error) {
 	target := filepath.Join(root, rel, resourceName)
 	if err := checkPath(root, filepath.Join(rel, resourceName)); err != nil {
 		return nil, err
@@ -74,7 +108,7 @@ func (s *service) install(_ context.Context, raw json.RawMessage) (any, error) {
 		if !info.IsDir() {
 			return nil, live.Errorf(live.CodeNotAllowed, "%s exists and is not a directory", target)
 		}
-		if _, err := os.Lstat(filepath.Join(target, marker)); err != nil {
+		if _, err := os.Lstat(filepath.Join(target, Marker)); err != nil {
 			entries, _ := os.ReadDir(target)
 			if len(entries) > 0 {
 				return nil, live.Errorf(live.CodeNotAllowed, "%s exists and was not installed by Lugo; refusing to write into it", target).
@@ -82,7 +116,7 @@ func (s *service) install(_ context.Context, raw json.RawMessage) (any, error) {
 			}
 		}
 	}
-	result := &installResult{Path: target, Created: []string{}, Updated: []string{}, Outdated: []string{}, Extra: []string{}}
+	result := &InstallResult{Path: target, Created: []string{}, Updated: []string{}, Outdated: []string{}, Extra: []string{}}
 	managed := map[string]bool{}
 	err := fs.WalkDir(resourceFS, "resource", func(name string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -103,7 +137,7 @@ func (s *service) install(_ context.Context, raw json.RawMessage) (any, error) {
 		case err == nil && bytes.Equal(have, want):
 			result.Unchanged++
 			return nil
-		case err == nil && !a.Overwrite:
+		case err == nil && !overwrite:
 			result.Outdated = append(result.Outdated, relName)
 			return nil
 		case err == nil:
@@ -118,7 +152,7 @@ func (s *service) install(_ context.Context, raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, asInstallError(err)
 	}
-	if err := writeFile(filepath.Join(target, marker), []byte("Installed by Lugo companion.install. Remove this file to stop Lugo from updating the directory.\n")); err != nil {
+	if err := writeFile(filepath.Join(target, Marker), markerText); err != nil {
 		return nil, asInstallError(err)
 	}
 	_ = filepath.WalkDir(target, func(name string, d fs.DirEntry, err error) error {
@@ -127,17 +161,12 @@ func (s *service) install(_ context.Context, raw json.RawMessage) (any, error) {
 		}
 		relName, _ := filepath.Rel(target, name)
 		relName = filepath.ToSlash(relName)
-		if !managed[relName] && relName != marker {
+		if !managed[relName] && relName != Marker {
 			result.Extra = append(result.Extra, relName)
 		}
 		return nil
 	})
 	slices.Sort(result.Extra)
-	result.ServerCfg = s.serverCfg()
-	result.Note = "Lugo never edits server.cfg: add the lines above yourself, before any resource that should be traced, then restart the server or run ensure lugo_companion. Optional full trace: put shared_script '@lugo_companion/trace.lua' first in the fxmanifest of a resource to observe."
-	if len(result.Outdated) > 0 {
-		result.Note = "Some files differ from this Lugo version: call again with overwrite true to update them. " + result.Note
-	}
 	return result, nil
 }
 
@@ -162,8 +191,13 @@ func (s *service) serverCfg() []string {
 	for _, client := range s.env.Config.Clients {
 		identifiers = append(identifiers, client.Identifier)
 	}
+	return ServerCfg("<value of "+source+", at least 32 characters>", identifiers)
+}
+
+// ServerCfg returns the lines that enable the companion.
+func ServerCfg(token string, identifiers []string) []string {
 	return []string{
-		`set lugo_token "<value of ` + source + `, at least 32 characters>"`,
+		`set lugo_token "` + token + `"`,
 		`set lugo_clients "` + strings.Join(identifiers, ",") + `"`,
 		"add_ace resource." + resourceName + " command allow",
 		"ensure " + resourceName,

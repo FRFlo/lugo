@@ -286,6 +286,7 @@ local function newEnv(w, rt)
     for i, id in ipairs(ids) do ids[i] = tostring(id) end
     return ids
   end
+  env.GetPlayerName = function(id) local player = w.players[tonumber(id)] return player and (player.name or 'player ' .. id) end
   env.GetPlayerIdentifiers = function(id)
     local player = w.players[tonumber(id)]
     return player and copy(player.identifiers) or {}

@@ -187,4 +187,16 @@ do -- commands
   eq(w:call('command.run', { command = '' }, { client = ID }).error.code, 'invalid_argument')
 end
 
+do -- lugo_players tells the console, and only the console, who is connected
+  w.commands.lugo_players.fn(1, {}, 'lugo_players')
+  w:run()
+  eq(w:consoleText():find('lugo_players', 1, true), nil)
+  w.commands.lugo_players.fn(0, {}, 'lugo_players')
+  w:run()
+  local line = w:consoleText():match('lugo_players: ([^\n]+)')
+  local player = json.decode(line)
+  eq(player.identifier, 'license:abc')
+  eq(player.name, 'player 1')
+end
+
 print('PASS')
