@@ -52,6 +52,12 @@ function registerMcp(vscode, context, getOptions) {
 		if (event) context.subscriptions.push(event.call(vscode.workspace, refreshSnapshots));
 	}
 	if (vscode.workspace.onDidChangeWorkspaceFolders) context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(refreshSnapshots));
+	// The file lets an agent control a server and start programs: it comes from
+	// the machine-scoped setting only, and never in an untrusted workspace.
+	const liveConfig = () => {
+		const value = vscode.workspace.isTrusted === false ? "" : vscode.workspace.getConfiguration("lugo").get("live.config");
+		return typeof value === "string" ? value.trim() : "";
+	};
 	const optionsFor = folder => {
 		try {
 			const options = getOptions ? getOptions(folder.uri) : { telemetryEnabled: vscode.workspace.getConfiguration("lugo", folder.uri).get("telemetry.enabled") !== false };
@@ -59,7 +65,7 @@ function registerMcp(vscode, context, getOptions) {
 			const syncDirs = Object.fromEntries(folders().map(item => [path.resolve(item.uri.fsPath), storeFor(item.uri.fsPath).dir]));
 			const endpoints = Object.fromEntries(folders().map(item => [path.resolve(item.uri.fsPath), bridgeFor(item)?.endpointFile]).filter(([, value]) => value));
 			const bridge = endpoints[path.resolve(folder.uri.fsPath)];
-			return { LUGO_MCP_LOCALE: vscode.env?.language || "en", LUGO_MCP_TELEMETRY: options.telemetryEnabled === false ? "0" : "1", LUGO_MCP_OPTIONS: JSON.stringify(options), LUGO_MCP_WORKSPACE_FOLDERS: JSON.stringify(folders().map(item => item.uri.fsPath)), LUGO_MCP_UNTITLED_ROOT: path.resolve(folders()[0]?.uri.fsPath || folder.uri.fsPath), LUGO_MCP_SYNC_DIR: sync.dir, LUGO_MCP_SYNC_DIRS: JSON.stringify(syncDirs), LUGO_MCP_APPLY_ENDPOINTS: JSON.stringify(endpoints), ...(bridge ? { LUGO_MCP_APPLY_ENDPOINT: bridge } : {}) };
+			return { LUGO_MCP_LOCALE: vscode.env?.language || "en", LUGO_MCP_TELEMETRY: options.telemetryEnabled === false ? "0" : "1", LUGO_MCP_OPTIONS: JSON.stringify(options), LUGO_MCP_WORKSPACE_FOLDERS: JSON.stringify(folders().map(item => item.uri.fsPath)), LUGO_MCP_UNTITLED_ROOT: path.resolve(folders()[0]?.uri.fsPath || folder.uri.fsPath), LUGO_MCP_SYNC_DIR: sync.dir, LUGO_MCP_SYNC_DIRS: JSON.stringify(syncDirs), LUGO_MCP_APPLY_ENDPOINTS: JSON.stringify(endpoints), ...(liveConfig() ? { LUGO_LIVE_CONFIG: liveConfig() } : {}), ...(bridge ? { LUGO_MCP_APPLY_ENDPOINT: bridge } : {}) };
 		} catch {
 			return { LUGO_MCP_LOCALE: vscode.env?.language || "en", LUGO_MCP_TELEMETRY: "0", LUGO_MCP_OPTIONS: "{}" };
 		}
