@@ -57,6 +57,7 @@ The guide asks the agent to detect the client, preserve existing configuration a
 | Analysis | LuaDoc, type inference, diagnostics, quick fixes and per-line or per-file diagnostic suppression |
 | FiveM | Manifest-aware profiles, native metadata, cross-resource exports and events, resource contracts and diagnostics |
 | Workspace | Incremental indexing, external libraries and a persistent syntax cache |
+| Live control (optional, experimental) | Lets an MCP agent operate a development server and game client. See the [live control guide](docs/live/guide.md) |
 
 For example, suppress a diagnostic on the next line with `---@diagnostic disable-next-line code`. The VS Code command palette also provides re-indexing, safe fixes and resource refresh commands; see the [configuration and commands reference](docs/configuration.md).
 
