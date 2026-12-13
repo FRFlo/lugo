@@ -1180,5 +1180,13 @@
   "telemetry.create-directory": "create trace journal directory: %w",
   "telemetry.open-journal": "open trace journal: %w",
   "telemetry.load-journal": "load trace journal: %w",
-  "telemetry.create-client": "create posthog client: %w"
+  "telemetry.create-client": "create posthog client: %w",
+  "setting.lugo.live.config": "Path to the live control configuration file (`LUGO_LIVE_CONFIG`). Empty keeps live control off. This setting can only be set in your user or machine settings, never by a workspace, because the file lets an agent control a server and start programs. See docs/live/configuration.md.",
+  "cli.live_agent_usage": "usage: lugo --live-agent --listen <address> [--tls-cert <file> --tls-key <file>]",
+  "cli.live_agent_listen": "Address to listen on, for example 127.0.0.1:7979. Without TLS it must be a loopback address",
+  "cli.live_agent_tls_cert": "TLS certificate file; together with --tls-key it allows listening on a network interface",
+  "cli.live_agent_tls_key": "TLS private key file",
+  "cli.live_agent_no_config": "%s must name the live control configuration file of this computer",
+  "cli.live_agent_token_short": "%s must hold a shared token of at least %d characters",
+  "cli.live_agent_ready": "Live agent listening on %s"
 }
