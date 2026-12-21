@@ -134,6 +134,18 @@ func (s *service) require(needAddress bool) error {
 	return nil
 }
 
+// foreign tells whether err comes from a local process provider that did not
+// start the server that answers: another Lugo session, or a hand-started one.
+func (s *service) foreign(ctx context.Context, err error) bool {
+	if e := live.AsError(err); e == nil || e.Code != live.CodeUnavailable || s.p.name() != "process" {
+		return false
+	}
+	if i, ierr := s.p.info(ctx); ierr != nil || i.State != stateOffline {
+		return false
+	}
+	return s.probe(ctx)
+}
+
 func timeoutOf(sec, fallback int) time.Duration {
 	if sec <= 0 {
 		sec = fallback
@@ -385,11 +397,19 @@ func (s *service) command(ctx context.Context, args json.RawMessage) (any, error
 	}
 	cursor := s.env.Timeline.Cursor()
 	result := &commandResult{}
+	sent := false
 	if s.p != nil {
-		if err := s.p.command(ctx, line); err != nil {
+		err := s.p.command(ctx, line)
+		if err != nil && !s.foreign(ctx, err) {
 			return nil, err
 		}
-	} else {
+		if err != nil && s.env.Companion == nil {
+			return nil, live.Errorf(live.CodeUnavailable, "the server answers, but this Lugo session did not start it, so its console is out of reach").
+				WithHint("Its console belongs to the process that started it. Install lugo_companion (companion.install) to send commands through it, or stop that server and call server.ensure_up so this session owns its console.")
+		}
+		sent = err == nil
+	}
+	if !sent {
 		if s.env.Companion == nil {
 			return nil, s.require(false)
 		}

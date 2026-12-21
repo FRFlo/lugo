@@ -434,3 +434,34 @@ func TestStartTellsWhetherScriptsRun(t *testing.T) {
 		})
 	}
 }
+
+// A server started by another Lugo session answers, but its console belongs to
+// that session: commands go through the companion, or the error says why not.
+func TestCommandReachesAServerThisSessionDidNotStart(t *testing.T) {
+	g := newGame(t)
+	g.up.Store(true)
+	s := newService(t, g, newProcess(&live.ProcessConfig{}))
+	err := call(t, s, "server.command", `{"command":"lugo_players","windowMs":0}`, nil)
+	if e := live.AsError(err); e == nil || e.Code != live.CodeUnavailable || !strings.Contains(e.Message, "did not start it") || !strings.Contains(e.Hint, "server.ensure_up") {
+		t.Fatalf("without companion: %v", err)
+	}
+	companion := &fakeCompanion{}
+	s.env.Companion = companion
+	var out commandResult
+	if err := call(t, s, "server.command", `{"command":"lugo_players","windowMs":0}`, &out); err != nil || !out.Sent || companion.method != "server.command" {
+		t.Fatalf("through the companion: %+v %v %+v", out, err, companion)
+	}
+	// Nothing answers: the server is really down, so start it first.
+	g.up.Store(false)
+	companion.method = ""
+	if err := call(t, s, "server.command", `{"command":"status","windowMs":0}`, nil); !strings.Contains(fmtErr(err), "not running") || companion.method != "" {
+		t.Fatalf("down: %v, companion %q", err, companion.method)
+	}
+}
+
+func fmtErr(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
