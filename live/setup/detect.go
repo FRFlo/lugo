@@ -149,14 +149,15 @@ func questions(r *Report) ([]Question, []string) {
 		{Argument: "txadminUrl, txadminUsername", Ask: "Only for txadmin: its address and the account to use.", Default: r.TxAdmin},
 		{Argument: "command, args, dir", Ask: "Only for process: confirm the FXServer executable, its arguments and the server data directory."},
 	}
-	cfg := Question{Argument: "serverCfg", Ask: "Which server.cfg does the server use? On a panel Lugo searches for it. Without access to it, leave it out: the page shows the lines to paste."}
+	cfg := Question{Argument: "serverCfg", Ask: "Which server.cfg does the server use? On a panel Lugo searches for it. Without access to it, leave it out: Lugo writes the lines to paste into a private file."}
 	for _, found := range r.ServerCfgs {
 		cfg.Options = append(cfg.Options, found.Path)
 	}
 	list = append(list, cfg)
 	next := []string{
 		"Ask the user only what the report does not answer, one question at a time and in their language, proposing the default. Never guess whether the server is a development one.",
-		"Never ask for a password, an API key or a token in the conversation: the approval page asks for them.",
+		"Never ask for a password, an API key or a token in the conversation: lugo_setup_apply names the file where the user saves it.",
+		"Before calling lugo_setup_apply, tell the user what it will change and that it lets you restart the server, run code on it and change its database. Apply only once they agree.",
 		"Call lugo_setup_apply with the answers. The player's identifier can be left out: it is found after the first connection.",
 	}
 	if r.Config.Exists && r.Config.Problem == "" {

@@ -3,11 +3,8 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
-	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -74,15 +71,6 @@ func toolNames(t *testing.T, session *mcp.ClientSession) map[string]bool {
 	return names
 }
 
-func approvePage(t *testing.T, target string) {
-	t.Helper()
-	response, err := http.PostForm(target, url.Values{"choice": {"approve"}, "development": {"yes"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	response.Body.Close()
-}
-
 var setupArguments = map[string]any{"development": true, "provider": "none", "address": "127.0.0.1:1"}
 
 func TestSetupEnablesLiveToolsWithoutRestart(t *testing.T) {
@@ -92,17 +80,12 @@ func TestSetupEnablesLiveToolsWithoutRestart(t *testing.T) {
 	if names := toolNames(t, session); !names["lugo_setup_apply"] || names["lugo_server_restart"] {
 		t.Fatalf("before: %v", names)
 	}
-	out, _ := callSetup(t, session, "lugo_setup_apply", setupArguments)
-	page, _ := out["url"].(string)
-	if page == "" {
-		t.Fatalf("no link for a client without elicitation: %v", out)
+	out, failed := callSetup(t, session, "lugo_setup_apply", setupArguments)
+	if failed || len(out["changed"].([]any)) == 0 {
+		t.Fatalf("not applied: %v", out)
 	}
-	if out, _ := callSetup(t, session, "lugo_setup_status", map[string]any{"waitSec": 0}); out["state"] != "waiting_for_user" {
-		t.Fatalf("%v", out)
-	}
-	approvePage(t, page)
-	if out, _ := callSetup(t, session, "lugo_setup_status", nil); out["state"] != "done" {
-		t.Fatalf("%v", out)
+	if names := toolNames(t, session); names["lugo_setup_status"] {
+		t.Fatal("lugo_setup_status is still offered")
 	}
 	select {
 	case <-changed:
@@ -116,8 +99,9 @@ func TestSetupEnablesLiveToolsWithoutRestart(t *testing.T) {
 	// Reconfiguring drops the hidden tools and keeps an emergency stop.
 	callSetup(t, session, "lugo_live_stop", map[string]any{"reason": "user"})
 	arguments := map[string]any{"development": true, "tools": []string{"player"}}
-	out, _ = callSetup(t, session, "lugo_setup_apply", arguments)
-	approvePage(t, out["url"].(string))
+	if out, failed := callSetup(t, session, "lugo_setup_apply", arguments); failed {
+		t.Fatalf("reconfigure: %v", out)
+	}
 	if names := toolNames(t, session); names["lugo_server_restart"] || !names["lugo_player_teleport"] || !names["lugo_setup_apply"] {
 		t.Fatalf("filtered: %v", names)
 	}
@@ -126,34 +110,18 @@ func TestSetupEnablesLiveToolsWithoutRestart(t *testing.T) {
 	}
 }
 
-func TestSetupUsesTheClientToOpenThePage(t *testing.T) {
-	// Before 2026-07-28 the server sends the request itself.
-	for _, version := range []string{"", "2025-11-25"} {
-		t.Run("protocol "+version, func(t *testing.T) { testSetupOpensPage(t, version) })
-	}
-}
-
-func testSetupOpensPage(t *testing.T, version string) {
+// The client is never asked for input: some decline by themselves.
+func TestSetupNeverAsksTheClient(t *testing.T) {
 	t.Setenv(live.ConfigEnv, filepath.Join(t.TempDir(), "live.json"))
-	answer := "accept"
-	_, session := connectSetupVersion(t, t.TempDir(), version, &mcp.ClientOptions{
+	_, session := connectSetupVersion(t, t.TempDir(), "2025-11-25", &mcp.ClientOptions{
 		Capabilities: &mcp.ClientCapabilities{Elicitation: &mcp.ElicitationCapabilities{URL: &mcp.URLElicitationCapabilities{}}},
-		ElicitationHandler: func(_ context.Context, req *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
-			if !strings.HasPrefix(req.Params.URL, "http://127.0.0.1:") {
-				t.Errorf("url = %q", req.Params.URL)
-			}
-			return &mcp.ElicitResult{Action: answer}, nil
+		ElicitationHandler: func(context.Context, *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+			t.Error("the client was asked for input")
+			return &mcp.ElicitResult{Action: "decline"}, nil
 		},
 	})
 	out, failed := callSetup(t, session, "lugo_setup_apply", setupArguments)
-	if _, shown := out["url"]; failed || shown {
-		t.Fatalf("the agent gets the approval address: %v", out)
-	}
-	answer = "decline"
-	if out, failed := callSetup(t, session, "lugo_setup_apply", setupArguments); !failed || out["code"] != live.CodeNotAllowed {
-		t.Fatalf("%v", out)
-	}
-	if out, _ := callSetup(t, session, "lugo_setup_status", nil); out["state"] != "declined" {
+	if _, link := out["url"]; failed || link {
 		t.Fatalf("%v", out)
 	}
 }

@@ -26,27 +26,15 @@ const (
 type Outcome struct {
 	Changed []string `json:"changed"`
 	Next    []string `json:"next"`
-	// Manual holds the lines the user must paste, for the page only: they
-	// contain the companion token.
-	Manual []string     `json:"-"`
-	Config *live.Config `json:"-"`
+	// ManualFile holds the lines the user must paste in server.cfg when Lugo
+	// cannot edit it. They contain the companion token: only its path is given.
+	ManualFile string       `json:"manualFile,omitempty"`
+	Config     *live.Config `json:"-"`
 }
 
-// Execute applies an approved plan. It can run again after a failure: every
-// step is idempotent, and the configuration is written last.
-func (p *Plan) Execute(ctx context.Context, secrets map[string]string) (*Outcome, error) {
-	for _, field := range p.Secrets {
-		value := strings.TrimSpace(secrets[field.ID])
-		if value == "" {
-			if !field.Known {
-				return nil, live.Errorf(live.CodeInvalid, "a password or key is missing")
-			}
-			continue
-		}
-		if err := writePrivate(field.file, []byte(value+"\n")); err != nil {
-			return nil, err
-		}
-	}
+// Execute applies the plan. It can run again after a failure: every step is
+// idempotent, and the configuration is written last.
+func (p *Plan) Execute(ctx context.Context) (*Outcome, error) {
 	token, err := p.companionToken()
 	if err != nil {
 		return nil, err
@@ -96,8 +84,8 @@ func (p *Plan) applyLocal(lines []string, out *Outcome) error {
 		}
 	}
 	if p.serverCfg == "" {
-		out.Manual = lines
-		return nil
+		out.ManualFile = filepath.Join(filepath.Dir(p.configPath), "server.cfg.lugo")
+		return writePrivate(out.ManualFile, []byte(strings.Join(lines, "\n")+"\n"))
 	}
 	info, err := os.Stat(p.serverCfg)
 	if err != nil {
@@ -271,13 +259,13 @@ func (p *Plan) next(out *Outcome) []string {
 	if !hasProvider {
 		restart = "Ask the user to restart the server."
 	}
-	if out.Manual != nil {
-		steps = append(steps, "The page showed the user the lines to paste in server.cfg. Wait for their confirmation.")
+	if out.ManualFile != "" {
+		steps = append(steps, "Ask the user to copy the lines of "+out.ManualFile+" into server.cfg, before the first ensure, and wait for their confirmation. They contain a secret token: never read, print or copy that file yourself.")
 		if p.resources == "" {
 			steps = append(steps, "The companion resource was not copied: call lugo_companion_install with a workspace directory that is synchronized with the server.")
 		}
 	}
-	if out.Manual == nil {
+	if out.ManualFile == "" {
 		steps = append(steps, "server.cfg now contains a secret token, as sv_licenseKey is: tell the user not to commit or share it, and do not print it.")
 	}
 	process := p.config.Server.Provider == "process"

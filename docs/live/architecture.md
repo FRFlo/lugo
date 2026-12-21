@@ -2,7 +2,7 @@
 
 Live control lets an agent operate a **development** FiveM server and game
 client, check the result and recover from failures. It is off unless the user
-sets `LUGO_LIVE_CONFIG` to the path of a configuration file, or approved the
+sets `LUGO_LIVE_CONFIG` to the path of a configuration file, or an agent ran the
 guided setup (`live/setup`), which writes one in the home directory.
 
 ## Parts

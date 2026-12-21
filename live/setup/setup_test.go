@@ -1,20 +1,17 @@
 package setup
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/FRFlo/lugo/live"
 	"github.com/FRFlo/lugo/localization"
@@ -102,43 +99,6 @@ func TestPrepareRefuses(t *testing.T) {
 	}
 }
 
-func open(t *testing.T, plan *Plan) *Approval {
-	t.Helper()
-	a, err := Open(plan, message, plan.Execute)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(a.Decline)
-	return a
-}
-
-func post(t *testing.T, target string, form url.Values, headers ...string) (int, string) {
-	t.Helper()
-	request, _ := http.NewRequest(http.MethodPost, target, strings.NewReader(form.Encode()))
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	for i := 0; i < len(headers); i += 2 {
-		request.Header.Set(headers[i], headers[i+1])
-		if headers[i] == "Host" {
-			request.Host = headers[i+1]
-		}
-	}
-	response, err := http.DefaultClient.Do(request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer response.Body.Close()
-	body, _ := io.ReadAll(response.Body)
-	return response.StatusCode, string(body)
-}
-
-func approve(extra ...string) url.Values {
-	form := url.Values{"choice": {"approve"}, "development": {"yes"}}
-	for i := 0; i < len(extra); i += 2 {
-		form.Set(extra[i], extra[i+1])
-	}
-	return form
-}
-
 func TestLocalInstallation(t *testing.T) {
 	configPath := home(t)
 	data := t.TempDir()
@@ -157,17 +117,12 @@ func TestLocalInstallation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := open(t, plan)
 	if _, err := os.Stat(configPath); err == nil {
-		t.Fatal("something was written before the approval")
+		t.Fatal("preparing wrote something")
 	}
-	status, page := post(t, a.URL(), approve())
-	if status != http.StatusOK || !strings.Contains(page, message("live.setup.page.done")) {
-		t.Fatalf("%d %s", status, page)
-	}
-	result := a.Wait(t.Context())
-	if result.State != StateDone || len(result.Outcome.Changed) != 3 {
-		t.Fatalf("%+v", result)
+	result, err := plan.Execute(t.Context())
+	if err != nil || len(result.Changed) != 3 || result.ManualFile != "" {
+		t.Fatalf("%+v %v", result, err)
 	}
 	token := strings.TrimSpace(read(t, filepath.Join(filepath.Dir(configPath), "companion.token")))
 	cfg := read(t, cfgPath)
@@ -194,7 +149,7 @@ func TestLocalInstallation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := plan.Execute(t.Context(), nil); err != nil {
+	if _, err := plan.Execute(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	config, _ = live.LoadConfig()
@@ -207,52 +162,27 @@ func TestLocalInstallation(t *testing.T) {
 	}
 }
 
-func TestPageProtectsTheDecision(t *testing.T) {
+func TestManualLinesStayInAPrivateFile(t *testing.T) {
 	configPath := home(t)
-	plan, err := Prepare(Args{Development: true, Provider: "none", Address: "127.0.0.1:30120"}, t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	a := open(t, plan)
-	if status, _ := post(t, a.URL(), approve(), "Origin", "https://evil.test"); status != http.StatusForbidden {
-		t.Errorf("another site can approve: %d", status)
-	}
-	if status, _ := post(t, a.URL(), approve(), "Host", "evil.test"); status != http.StatusForbidden {
-		t.Errorf("a rebound name can approve: %d", status)
-	}
-	if status, _ := post(t, strings.TrimSuffix(a.URL(), a.URL()[len(a.URL())-4:]), approve()); status != http.StatusNotFound {
-		t.Errorf("a guessed address answers: %d", status)
-	}
-	post(t, a.URL(), url.Values{"choice": {"approve"}}) // without the checkbox
-	if _, err := os.Stat(configPath); err == nil {
-		t.Fatal("installed without a valid approval")
-	}
-	post(t, a.URL(), url.Values{"choice": {"decline"}})
-	if status := a.Wait(t.Context()); status.State != StateDeclined {
-		t.Fatalf("%+v", status)
-	}
-	if _, err := os.Stat(configPath); err == nil {
-		t.Fatal("installed after a refusal")
-	}
-}
-
-func TestManualLinesStayOnThePage(t *testing.T) {
-	home(t)
 	plan, err := Prepare(Args{Development: true, Provider: "none", Address: "203.0.113.4:30120"}, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := open(t, plan)
-	_, page := post(t, a.URL(), approve())
-	if !strings.Contains(page, "set lugo_token") {
-		t.Fatalf("the user gets no lines: %s", page)
+	outcome, err := plan.Execute(t.Context())
+	if err != nil || outcome.ManualFile != filepath.Join(filepath.Dir(configPath), "server.cfg.lugo") {
+		t.Fatalf("%+v %v", outcome, err)
 	}
-	status := a.Wait(t.Context())
-	encoded, _ := json.Marshal(status)
-	if status.State != StateDone || strings.Contains(string(encoded), "set lugo_token") {
-		t.Fatalf("%s", encoded)
+	if lines := read(t, outcome.ManualFile); !strings.Contains(lines, "set lugo_token") {
+		t.Fatalf("the user gets no lines: %s", lines)
 	}
-	if next := strings.Join(status.Outcome.Next, "\n"); !strings.Contains(next, "web_baseUrl") || !strings.Contains(next, "lugo_players") {
+	if info, err := os.Stat(outcome.ManualFile); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Fatalf("the lines are readable by others: %v", err)
+	}
+	encoded, _ := json.Marshal(outcome)
+	if strings.Contains(string(encoded), "set lugo_token") {
+		t.Fatalf("the agent sees the token: %s", encoded)
+	}
+	if next := strings.Join(outcome.Next, "\n"); !strings.Contains(next, outcome.ManualFile) || !strings.Contains(next, "web_baseUrl") || !strings.Contains(next, "lugo_players") {
 		t.Fatalf("next: %s", next)
 	}
 }
@@ -314,24 +244,33 @@ func TestPanelInstallation(t *testing.T) {
 	server := httptest.NewServer(panel)
 	defer server.Close()
 	args := Args{Development: true, Provider: "pterodactyl", Address: "203.0.113.4:30120", PanelURL: server.URL, PanelServerID: "ab12"}
+	// The key is not stored yet: the agent learns where the user saves it.
+	_, err := Prepare(args, t.TempDir())
+	keyFile := filepath.Join(filepath.Dir(configPath), "panel-"+strings.ReplaceAll(strings.TrimPrefix(server.URL, "http://"), ":", "_")+".key")
+	if e := live.AsError(err); e == nil || e.Code != live.CodeNotConfigured || !strings.Contains(e.Hint, keyFile) {
+		t.Fatalf("missing key: %v", err)
+	}
+	if _, err := os.Stat(configPath); err == nil {
+		t.Fatal("a missing key left a configuration")
+	}
+	write(t, keyFile, "wrong\n")
 	plan, err := Prepare(args, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := open(t, plan)
-	_, page := post(t, a.URL(), approve("panelKey", "wrong"))
-	if status := a.Wait(t.Context()); status.Error == nil || status.Error.Code != live.CodeNotAllowed || !strings.Contains(page, `role="alert"`) {
-		t.Fatalf("a refused key must let the user retry: %+v", status)
+	if _, err := plan.Execute(t.Context()); live.AsError(err).Code != live.CodeNotAllowed {
+		t.Fatalf("a refused key must let the user retry: %v", err)
 	}
 	if _, err := os.Stat(configPath); err == nil {
 		t.Fatal("a failed installation left a configuration")
 	}
-	if _, page := post(t, a.URL(), approve("panelKey", "ptlc_secret")); strings.Contains(page, "ptlc_secret") {
-		t.Fatal("the page repeats the key")
+	write(t, keyFile, "ptlc_secret\n")
+	outcome, err := plan.Execute(t.Context())
+	if err != nil {
+		t.Fatal(err)
 	}
-	status := a.Wait(t.Context())
-	if status.State != StateDone {
-		t.Fatalf("%+v", status.Error)
+	if encoded, _ := json.Marshal(outcome); strings.Contains(string(encoded), "ptlc_secret") {
+		t.Fatal("the outcome repeats the key")
 	}
 	cfg := panel.files["/txData/dev.base/server.cfg"]
 	if !strings.Contains(cfg, "ensure lugo_companion") || panel.files["/txData/dev.base/server.cfg"+backupSuffix] != "ensure garage\n" || panel.files["/alpine/server.cfg"] != "decoy" {
@@ -345,51 +284,62 @@ func TestPanelInstallation(t *testing.T) {
 		t.Fatal("the configuration contains the key")
 	}
 
-	// The stored key is offered again for the same panel only.
+	// The stored key is used again for the same panel only.
 	same, err := Prepare(args, t.TempDir())
-	if err != nil || len(same.Secrets) != 1 || !same.Secrets[0].Known {
-		t.Fatalf("%+v %v", same, err)
+	if err != nil {
+		t.Fatal(err)
 	}
 	args.PanelURL = "https://evil.test"
-	moved, err := Prepare(args, t.TempDir())
-	if err != nil || moved.Secrets[0].Known {
-		t.Fatalf("the key would be sent to another host: %+v %v", moved, err)
-	}
-	if _, err := moved.Execute(t.Context(), nil); err == nil {
-		t.Fatal("executed without a key")
+	if _, err := Prepare(args, t.TempDir()); live.AsError(err).Code != live.CodeNotConfigured || !strings.Contains(live.AsError(err).Hint, "panel-evil.test.key") {
+		t.Fatalf("the key would be sent to another host: %v", err)
 	}
 
 	// A directory that Lugo did not create is left alone.
 	delete(panel.files, target+"/.lugo_companion")
-	if _, err := same.Execute(t.Context(), nil); live.AsError(err).Code != live.CodeNotAllowed {
+	if _, err := same.Execute(t.Context()); live.AsError(err).Code != live.CodeNotAllowed {
 		t.Fatalf("%v", err)
 	}
 	panel.files["/other/server.cfg"] = ""
-	if _, err := same.Execute(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "/other/server.cfg") {
+	if _, err := same.Execute(t.Context()); err == nil || !strings.Contains(err.Error(), "/other/server.cfg") {
 		t.Fatalf("an ambiguous server.cfg must be a question: %v", err)
 	}
 }
 
-func TestWaitReturnsTheCurrentStateInTime(t *testing.T) {
-	home(t)
-	plan, err := Prepare(Args{Development: true, Provider: "none", Address: "127.0.0.1:30120"}, t.TempDir())
+// Adding the player once the server runs must keep everything else, the
+// companion token included: the running server already uses it.
+func TestAddingAClientKeepsTheRest(t *testing.T) {
+	configPath := home(t)
+	data := t.TempDir()
+	program := filepath.Join(data, "FXServer.exe")
+	cfgPath := filepath.Join(data, "server.cfg")
+	write(t, program, "")
+	write(t, cfgPath, "ensure garage\n")
+	write(t, filepath.Join(data, "resources", "garage", "fxmanifest.lua"), "")
+	first := Args{Development: true, Provider: "process", Address: "127.0.0.1:30130", Command: program, Dir: data, Args: []string{"+exec", "server.cfg"}, ServerCfg: cfgPath, CompanionURL: "http://127.0.0.1:30130/lugo_companion"}
+	plan, err := Prepare(first, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
-	defer cancel()
-	if status := open(t, plan).Wait(ctx); status.State != StateWaiting {
-		t.Fatalf("%+v", status)
+	if _, err := plan.Execute(t.Context()); err != nil {
+		t.Fatal(err)
 	}
-}
+	before, _ := live.LoadConfig()
+	token := read(t, filepath.Join(filepath.Dir(configPath), "companion.token"))
 
-func TestPageTextsExist(t *testing.T) {
-	for _, locale := range []string{"en", "fr"} {
-		for _, key := range slices.Concat([]string{"secret.panelKey", "secret.txadminPassword"},
-			[]string{"line.address", "line.panel", "line.txadmin", "line.process", "line.companion", "line.player", "line.searchCfg", "line.editCfg", "line.manualCfg", "line.install", "line.config", "line.workspace"}) {
-			if key = "live.setup.page." + key; localization.Message(locale, key) == key {
-				t.Errorf("%s: %s is missing", locale, key)
-			}
-		}
+	plan, err = Prepare(Args{Development: true, Clients: []ClientArgs{{"me", "license:abc"}}, ServerCfg: cfgPath}, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcome, err := plan.Execute(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := outcome.Config
+	if after.Server.Provider != "process" || after.Server.Address != before.Server.Address || after.Server.Process.Command != program ||
+		strings.Join(after.Server.Process.Args, " ") != "+exec server.cfg" || after.Companion.URL != before.Companion.URL || len(after.Clients) != 1 {
+		t.Fatalf("lost settings: %+v", after)
+	}
+	if read(t, filepath.Join(filepath.Dir(configPath), "companion.token")) != token || !strings.Contains(read(t, cfgPath), `set lugo_clients "license:abc"`) {
+		t.Fatal("the token changed or the client is not in server.cfg")
 	}
 }

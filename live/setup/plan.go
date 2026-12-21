@@ -16,7 +16,6 @@ import (
 	"strings"
 
 	"github.com/FRFlo/lugo/live"
-	"github.com/FRFlo/lugo/live/companion"
 )
 
 // Args are the user's answers, as relayed by the agent. An omitted value keeps
@@ -62,7 +61,8 @@ var Schema = json.RawMessage(`{"type":"object","additionalProperties":false,"req
 "serverCfg":{"type":"string","description":"Path of server.cfg, on this computer or inside the panel's file manager. Omit it on a panel to search, or when Lugo cannot reach it."},
 "resourcesDir":{"type":"string","description":"The server's resources directory when it is not next to server.cfg."}}}`)
 
-// Plan is what will be done once the user approves it.
+// Plan is what lugo_setup_apply does. The agent decides to run it, as for any
+// other tool that changes files.
 type Plan struct {
 	configPath string
 	config     *live.Config
@@ -70,15 +70,8 @@ type Plan struct {
 	// serverCfg and resources are local paths, or panel paths when panel is set.
 	serverCfg, resources string
 	panel                bool
-	Secrets              []SecretField
-}
-
-// SecretField is a credential to ask on the page.
-type SecretField struct {
-	ID string
-	// Known tells that a value is stored, so that the field may stay empty.
-	Known bool
-	file  string
+	// missing is the credential the user must store first.
+	missing error
 }
 
 var (
@@ -153,7 +146,13 @@ func Prepare(a Args, root string) (*Plan, error) {
 	if _, err := live.ParseConfig(encoded); err != nil {
 		return nil, invalid("%v", err)
 	}
-	return p, p.locateFiles(a, root)
+	if err := p.locateFiles(a, root); err != nil {
+		return nil, err
+	}
+	if p.missing != nil {
+		return nil, p.missing
+	}
+	return p, nil
 }
 
 func (p *Plan) applyServer(a Args) error {
@@ -187,7 +186,7 @@ func (p *Plan) applyServer(a Args) error {
 		if c.URL == "" || c.ServerID == "" {
 			return invalid("panelUrl and panelServerId are required")
 		}
-		p.askSecret("panelKey", &c.APIKey, filepath.Join(dir, "panel.key"), moved)
+		p.missing = needSecret("the client API key of the panel (Account, API credentials)", &c.APIKey, secretFile(dir, "panel.key", c.URL, moved), moved)
 	case "txadmin":
 		if s.TxAdmin == nil {
 			s.TxAdmin = &live.TxAdminConfig{}
@@ -199,7 +198,7 @@ func (p *Plan) applyServer(a Args) error {
 		if c.URL == "" || c.Username == "" {
 			return invalid("txadminUrl and txadminUsername are required")
 		}
-		p.askSecret("txadminPassword", &c.Password, filepath.Join(dir, "txadmin.password"), moved)
+		p.missing = needSecret("the txAdmin password", &c.Password, secretFile(dir, "txadmin.password", c.URL, moved), moved)
 	case "process":
 		if s.Process == nil {
 			s.Process = &live.ProcessConfig{}
@@ -220,17 +219,35 @@ func (p *Plan) applyServer(a Args) error {
 	return nil
 }
 
-// askSecret adds a field to the page. A stored credential is never reused for
-// another host: an agent could otherwise have it sent elsewhere.
-func (p *Plan) askSecret(id string, secret *live.Secret, file string, moved bool) {
-	_, err := secret.Resolve()
-	known := err == nil && !moved
-	if !known || secret.File != "" {
-		if secret.File == "" || moved {
-			*secret = live.Secret{File: file}
-		}
-		p.Secrets = append(p.Secrets, SecretField{ID: id, Known: known, file: secret.File})
+// needSecret makes sure a credential is stored. The user saves it in a file
+// themselves: it never goes through the agent. A stored credential is never
+// reused for another host: an agent could otherwise have it sent elsewhere.
+func needSecret(what string, secret *live.Secret, file string, moved bool) error {
+	if _, err := secret.Resolve(); moved || err != nil && secret.File == "" {
+		*secret = live.Secret{File: file}
 	}
+	if _, err := secret.Resolve(); err == nil {
+		return nil
+	}
+	return live.Errorf(live.CodeNotConfigured, "%s is not stored yet", what).
+		WithHint("Ask the user to save it, alone, in " + secret.File + " (a file only they can read), then call lugo_setup_apply again with the same arguments. Never ask for it in the conversation, and never read, write or print that file yourself.")
+}
+
+// secretFile names where a credential is saved. The credential of another host
+// gets its own file, so that the previous one is never sent to it.
+func secretFile(dir, name, host string, moved bool) string {
+	if !moved {
+		return filepath.Join(dir, name)
+	}
+	u, _ := url.Parse(host)
+	safe := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '-' {
+			return r
+		}
+		return '_'
+	}, strings.ToLower(u.Host))
+	ext := filepath.Ext(name)
+	return filepath.Join(dir, strings.TrimSuffix(name, ext)+"-"+safe+ext)
 }
 
 func (p *Plan) locateFiles(a Args, root string) error {
@@ -284,50 +301,6 @@ func sameHost(a, b string) bool {
 	left, err1 := url.Parse(a)
 	right, err2 := url.Parse(b)
 	return err1 == nil && err2 == nil && left.Scheme == right.Scheme && strings.EqualFold(left.Host, right.Host)
-}
-
-// Line is one effect of the plan, for the page: a message key and its value.
-type Line struct{ Key, Value string }
-
-// Summary lists everything the plan will do or allow.
-func (p *Plan) Summary() []Line {
-	s := p.config.Server
-	lines := []Line{{"address", s.Address}}
-	switch s.Provider {
-	case "pterodactyl":
-		lines = append(lines, Line{"panel", s.Pterodactyl.URL + " (" + s.Pterodactyl.ServerID + ")"})
-	case "txadmin":
-		lines = append(lines, Line{"txadmin", s.TxAdmin.URL + " (" + s.TxAdmin.Username + ")"})
-	case "process":
-		command, _ := json.Marshal(append([]string{s.Process.Command}, s.Process.Args...))
-		lines = append(lines, Line{"process", string(command) + " – " + s.Process.Dir})
-	}
-	if p.config.Companion.URL != "" {
-		lines = append(lines, Line{"companion", p.config.Companion.URL})
-	}
-	for _, client := range p.config.Clients {
-		lines = append(lines, Line{"player", client.Name + " – " + client.Identifier})
-	}
-	switch {
-	case p.panel && p.serverCfg == "":
-		lines = append(lines, Line{"searchCfg", "server.cfg"}, Line{"install", companion.ResourceName})
-	case p.panel:
-		lines = append(lines, Line{"editCfg", p.serverCfg}, Line{"install", panelResources(p.serverCfg, p.resources)})
-	default:
-		if p.serverCfg != "" {
-			lines = append(lines, Line{"editCfg", p.serverCfg})
-		} else {
-			lines = append(lines, Line{"manualCfg", "server.cfg"})
-		}
-		if p.resources != "" {
-			lines = append(lines, Line{"install", p.resources})
-		}
-	}
-	lines = append(lines, Line{"config", p.configPath})
-	for _, workspace := range p.config.Workspaces {
-		lines = append(lines, Line{"workspace", workspace})
-	}
-	return lines
 }
 
 // companionToken keeps the current token, so that changing something else does
