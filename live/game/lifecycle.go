@@ -144,17 +144,19 @@ type consoleInfo struct {
 }
 
 type statusResult struct {
-	Client      string          `json:"client"`
-	Supported   bool            `json:"supported"`
-	Running     bool            `json:"running"`
-	Processes   []processInfo   `json:"processes"`
-	Window      *windowInfo     `json:"window,omitempty"`
-	CrashDialog bool            `json:"crashDialog"`
-	Console     consoleInfo     `json:"console"`
-	Connection  string          `json:"connection"` // connected, disconnected or unknown
-	Spawned     *bool           `json:"spawned,omitempty"`
-	Emergency   emergencyStatus `json:"emergencyStop"`
-	Held        []string        `json:"heldKeys"`
+	Client      string        `json:"client"`
+	Supported   bool          `json:"supported"`
+	Running     bool          `json:"running"`
+	Processes   []processInfo `json:"processes"`
+	Window      *windowInfo   `json:"window,omitempty"`
+	CrashDialog bool          `json:"crashDialog"`
+	// Progress is what FiveM's loading screen last said, from its log.
+	Progress   *progressInfo   `json:"progress,omitempty"`
+	Console    consoleInfo     `json:"console"`
+	Connection string          `json:"connection"` // connected, disconnected or unknown
+	Spawned    *bool           `json:"spawned,omitempty"`
+	Emergency  emergencyStatus `json:"emergencyStop"`
+	Held       []string        `json:"heldKeys"`
 }
 
 func (m *manager) status(ctx context.Context, t *target) (statusResult, error) {
@@ -174,6 +176,7 @@ func (m *manager) status(ctx context.Context, t *target) (statusResult, error) {
 		res.Processes = append(res.Processes, processInfo{p.PID, p.Name})
 	}
 	res.Running, res.CrashDialog = len(snap.Processes) > 0, snap.Crashed
+	res.Progress = readProgress(m.p.logs, time.Now())
 	if w := snap.Window; w != nil {
 		info := windowInfo{Title: w.Title, Hung: w.Hung}
 		if area, err := m.p.sys.Client(w.Handle); err == nil {

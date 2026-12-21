@@ -45,7 +45,11 @@ const (
 func newPlatform() platform {
 	// Without this, Windows scales the coordinates of a high DPI screen.
 	procSetDPIAware.Call()
-	return platform{supported: true, sys: winSystem{}, in: winInput{}, grab: winGrab{}, keys: winHotkeys{}}
+	logs := ""
+	if cache := os.Getenv("LOCALAPPDATA"); cache != "" {
+		logs = filepath.Join(cache, "FiveM", "FiveM.app", "logs")
+	}
+	return platform{supported: true, sys: winSystem{}, in: winInput{}, grab: winGrab{}, keys: winHotkeys{}, logs: logs}
 }
 
 type winSystem struct{}

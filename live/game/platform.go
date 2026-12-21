@@ -88,6 +88,8 @@ type platform struct {
 	in        injector
 	grab      grabber
 	keys      hotkeys
+	// logs is the folder of FiveM's own logs, read for game.status.
+	logs string
 }
 
 const (
