@@ -24,6 +24,9 @@ end)`, []string{"fivem-performance-wait-zero", "fivem-performance-repeated-looku
  DoWork()
 end`, []string{"fivem-performance-no-yield"}},
 		{"sync sql", `local rows = MySQL.Sync.fetchAll('select 1')`, []string{"fivem-performance-sync-sql"}},
+		{"async sql", `MySQL.Async.fetchAll('select 1', {}, function(rows) end)
+exports.oxmysql:executeAsync('select 1')`, nil},
+		{"sync sql in async wrapper", `AsyncDb.querySync('select 1')`, []string{"fivem-performance-sync-sql"}},
 		{"many handlers", `RegisterNetEvent('a')
 RegisterNetEvent('b')
 RegisterNetEvent('c')
