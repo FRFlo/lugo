@@ -5,7 +5,10 @@ package game
 import (
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"unsafe"
 
@@ -22,6 +25,7 @@ var (
 	procGetClassName      = user32.NewProc("GetClassNameW")
 	procGetWindowText     = user32.NewProc("GetWindowTextW")
 	procIsWindowVisible   = user32.NewProc("IsWindowVisible")
+	procIsProcessInJob    = windows.NewLazySystemDLL("kernel32.dll").NewProc("IsProcessInJob")
 	procIsHungAppWindow   = user32.NewProc("IsHungAppWindow")
 	procIsIconic          = user32.NewProc("IsIconic")
 	procShowWindow        = user32.NewProc("ShowWindow")
@@ -194,9 +198,43 @@ func (winSystem) Open(target, args string) error {
 			return err
 		}
 	}
+	if inJob() {
+		return openFromShell(target, args)
+	}
 	verb, _ := windows.UTF16PtrFromString("open")
 	if err := windows.ShellExecute(0, verb, file, params, nil, windows.SW_SHOWNORMAL); err != nil {
 		return fmt.Errorf("shell: %w", err)
 	}
+	return nil
+}
+
+// inJob tells whether Lugo runs inside a job object, as it does when an agent
+// host groups its child processes. FiveM started from there inherits the job,
+// and refuses to run: "This application should be launched directly from the
+// shell or a web browser."
+func inJob() bool {
+	var in int32
+	ok, _, _ := procIsProcessInJob.Call(uintptr(windows.CurrentProcess()), 0, uintptr(unsafe.Pointer(&in)))
+	return ok != 0 && in != 0
+}
+
+// openFromShell hands target to the running desktop shell, the documented
+// behavior of explorer.exe given a path or a URL: the new explorer instance
+// passes it to the existing one and exits, so the program starts as a child of
+// the shell, outside Lugo's job. explorer.exe takes no arguments for target, so
+// a game path given with a fivem:// link opens the link, which FiveM handles.
+func openFromShell(target, args string) error {
+	if strings.HasPrefix(strings.ToLower(args), "fivem://") {
+		target = args
+	} else if args != "" {
+		return fmt.Errorf("shell: cannot pass arguments to %s from inside a job object", filepath.Base(target))
+	}
+	explorer := filepath.Join(os.Getenv("SystemRoot"), "explorer.exe")
+	cmd := exec.Command(explorer, target)
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("shell: %w", err)
+	}
+	// explorer.exe exits once the shell has the request, with status 1.
+	go cmd.Wait()
 	return nil
 }
