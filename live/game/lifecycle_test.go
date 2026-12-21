@@ -395,3 +395,38 @@ func TestLaunchWaitsThroughAGameBuildSwitch(t *testing.T) {
 		t.Fatalf("after the switch: %+v", snap)
 	}
 }
+
+// A running game may ignore a fivem://connect link (after "Disconnected by
+// server", for one) but always obeys its console, like F8 connect.
+func TestConnectTellsARunningGameThroughItsConsole(t *testing.T) {
+	server := startDevCon(t)
+	r := newRig(t, server.addr())
+	r.sys.mu.Lock()
+	r.sys.onOpen = nil
+	r.sys.mu.Unlock()
+	r.state.set(false, false)
+	sent := make(chan string, 1)
+	go func() {
+		sent <- <-server.commands
+		r.state.set(true, true)
+	}()
+	out, err := r.m.connect(context.Background(), r.target(), "127.0.0.1:30120", 2*time.Second)
+	if err != nil || !out.Connected || out.Method != "console" || len(r.sys.opened) != 0 {
+		t.Fatalf("%+v %v opened=%v", out, err, r.sys.opened)
+	}
+	if got := <-sent; got != "connect 127.0.0.1:30120" {
+		t.Fatalf("console got %q", got)
+	}
+}
+
+func TestConnectFallsBackToTheLinkWhenTheConsoleIsSilent(t *testing.T) {
+	r := newRig(t, "127.0.0.1:1")
+	r.sys.mu.Lock()
+	r.sys.onOpen = func(*fakeSys, string, string) { r.state.set(true, true) }
+	r.sys.mu.Unlock()
+	r.state.set(false, false)
+	out, err := r.m.connect(context.Background(), r.target(), "127.0.0.1:30120", 2*time.Second)
+	if err != nil || out.Method != "link" || len(r.sys.opened) != 1 {
+		t.Fatalf("%+v %v opened=%v", out, err, r.sys.opened)
+	}
+}

@@ -259,9 +259,30 @@ type connectResult struct {
 	// AlreadyConnected is true when nothing had to be done.
 	AlreadyConnected bool   `json:"alreadyConnected,omitempty"`
 	Address          string `json:"address"`
-	Next             string `json:"next,omitempty"`
+	// Method is console when the running game was told to connect, link when
+	// a fivem://connect link was opened.
+	Method string `json:"method,omitempty"`
+	Next   string `json:"next,omitempty"`
 }
 
+// join makes the game connect to address. A running game is told through its
+// console, as the F8 command connect does: a fivem://connect link reaches it
+// too, but it ignores the link on some screens, such as the one after being
+// disconnected by the server. The link remains for a game that is not running
+// or whose console does not answer.
+func (m *manager) join(ctx context.Context, t *target, address string, running bool) (string, error) {
+	if running && address != "" {
+		if err := t.console.send(ctx, "connect "+address); err == nil {
+			return "console", nil
+		}
+	}
+	if err := m.open(t, address); err != nil {
+		return "", live.Errorf(live.CodeFailed, "cannot start the game: %v", err)
+	}
+	return "link", nil
+}
+
+// connect joins the server and waits until the companion sees the player.
 func (m *manager) connect(ctx context.Context, t *target, address string, wait time.Duration) (connectResult, error) {
 	res := connectResult{Address: address}
 	snap, err := m.snapshot()
@@ -270,8 +291,8 @@ func (m *manager) connect(ctx context.Context, t *target, address string, wait t
 	}
 	running := len(snap.Processes) > 0 && snap.Window != nil
 	if t.undeclared() {
-		if err := m.open(t, address); err != nil {
-			return res, live.Errorf(live.CodeFailed, "cannot start the game: %v", err)
+		if res.Method, err = m.join(ctx, t, address, running); err != nil {
+			return res, err
 		}
 		m.note(t, "game.connect", "connecting to the server")
 		res.Next = declareNext
@@ -285,8 +306,8 @@ func (m *manager) connect(ctx context.Context, t *target, address string, wait t
 		res.Connected, res.Spawned, res.AlreadyConnected = true, true, true
 		return res, nil
 	}
-	if err := m.open(t, address); err != nil {
-		return res, live.Errorf(live.CodeFailed, "cannot start the game: %v", err)
+	if res.Method, err = m.join(ctx, t, address, running); err != nil {
+		return res, err
 	}
 	m.note(t, "game.connect", "connecting to the server")
 	if !m.until(ctx, wait, func() bool {
@@ -505,8 +526,6 @@ func (m *manager) recover(ctx context.Context, t *target, next step, address str
 		st.launches++
 	}
 	st.lastOpen = time.Now()
-	if err := m.open(t, address); err != nil {
-		return live.Errorf(live.CodeFailed, "cannot start the game: %v", err)
-	}
-	return nil
+	_, err := m.join(ctx, t, address, next == stepConnect)
+	return err
 }
