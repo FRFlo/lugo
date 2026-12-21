@@ -32,11 +32,12 @@ type snapshot struct {
 	Processes []process
 	Window    *window
 	Crashed   bool
+	Dialog    *window
 }
 
 func (m *manager) snapshot() (snapshot, error) {
-	procs, win, crashed, err := findGame(m.p.sys)
-	return snapshot{procs, win, crashed}, err
+	procs, win, dialog, err := scanGame(m.p.sys)
+	return snapshot{procs, win, dialog != nil, dialog}, err
 }
 
 // connection is what the companion says. known is false when it cannot be asked.
@@ -214,17 +215,39 @@ func (m *manager) launch(ctx context.Context, t *target, address string, wait ti
 		return launchResult{}, live.Errorf(live.CodeFailed, "cannot start the game: %v", err)
 	}
 	m.note(t, "game.launch", "game started")
+	var dialog *window
+	var dialogSince time.Time
+	started := false
 	if !m.until(ctx, wait, func() bool {
 		snap, err := m.snapshot()
-		return err == nil && len(snap.Processes) > 0 && snap.Window != nil
+		if dialog = snap.Dialog; dialog == nil {
+			dialogSince = time.Time{}
+		} else if dialogSince.IsZero() {
+			dialogSince = time.Now()
+		}
+		// A dialog that goes away, like the one before a game build switch,
+		// is part of the start.
+		lasting := dialog != nil && time.Since(dialogSince) > m.timing.hungGrace
+		started = err == nil && len(snap.Processes) > 0 && snap.Window != nil
+		return started || err == nil && lasting
 	}) {
 		return launchResult{Launched: true, Address: address}, live.Errorf(live.CodeTimeout, "the game was started but no game window appeared within %s", wait)
+	}
+	if !started {
+		return launchResult{Launched: true, Address: address}, refused(dialog)
 	}
 	res := launchResult{Launched: true, Running: true, Address: address}
 	if t.undeclared() {
 		res.Next = declareNext
 	}
 	return res, nil
+}
+
+// refused reports the dialog FiveM showed instead of its window. Its text is
+// not readable from here, only its title and owner.
+func refused(d *window) error {
+	return live.Errorf(live.CodeFailed, "FiveM showed a dialog instead of starting: %q (%s)", d.Title, d.Exe).
+		WithHint("Ask the user what the dialog says, then have it closed. \"This application should be launched directly from the shell or a web browser\" means FiveM refused how it was started: launch it once yourself from the Start menu, or start Lugo outside the agent host's job object.")
 }
 
 type connectResult struct {
@@ -366,13 +389,25 @@ const (
 type ensureState struct {
 	launches                         int
 	lastOpen, hungSince, windowSince time.Time
+	dialogSince                      time.Time
 }
 
 // decide is the recovery policy of ensure_ready: what to do now, and why.
 func (m *manager) decide(s snapshot, c connection, st *ensureState, now time.Time) (step, string) {
 	switch {
 	case s.Crashed:
-		return stepRestart, "a crash dialog is showing"
+		// FiveM also shows passing dialogs, such as the countdown before it
+		// restarts on another game build: only one that stays is a crash.
+		if st.dialogSince.IsZero() {
+			st.dialogSince = now
+		}
+		if now.Sub(st.dialogSince) > m.timing.hungGrace {
+			return stepRestart, "a crash dialog is showing"
+		}
+		return stepWait, "a FiveM dialog is showing"
+	}
+	st.dialogSince = time.Time{}
+	switch {
 	case len(s.Processes) == 0 && !st.lastOpen.IsZero() && now.Sub(st.lastOpen) < m.timing.startGrace:
 		return stepWait, "waiting for the game to start"
 	case len(s.Processes) == 0:

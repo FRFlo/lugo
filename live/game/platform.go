@@ -117,9 +117,22 @@ func isGameWindow(w window) bool {
 // findGame returns the game window and the FiveM processes. Crash dialogs are
 // reported separately and never selected as the game window.
 func findGame(sys system) (procs []process, game *window, crashed bool, err error) {
+	procs, game, dialog, err := scanGame(sys)
+	return procs, game, dialog != nil, err
+}
+
+// fivemTitle matches the titles FiveM gives its error dialogs ("FiveM", "FiveM
+// has stopped working", "FiveM Error"...).
+var fivemTitle = regexp.MustCompile(`(?i)^(fivem|cfx\.re|citizenfx)\b`)
+
+// scanGame is findGame with the dialog itself. A dialog counts when a FiveM
+// process owns it or when FiveM's name opens its title: the fatal error dialogs
+// can outlive the processes that raised them, or come from one with another
+// name.
+func scanGame(sys system) (procs []process, game, dialog *window, err error) {
 	all, err := sys.Processes()
 	if err != nil {
-		return nil, nil, false, err
+		return nil, nil, nil, err
 	}
 	pids := map[uint32]bool{}
 	for _, p := range all {
@@ -128,26 +141,23 @@ func findGame(sys system) (procs []process, game *window, crashed bool, err erro
 			pids[p.PID] = true
 		}
 	}
-	if len(procs) == 0 {
-		return nil, nil, false, nil
-	}
 	windows, err := sys.Windows()
 	if err != nil {
-		return procs, nil, false, err
+		return procs, nil, nil, err
 	}
 	for i := range windows {
 		w := windows[i]
-		if !pids[w.PID] {
-			continue
-		}
 		switch {
-		case w.Class == dialogClass:
-			crashed = true
+		case w.Class == dialogClass && (pids[w.PID] || fivemTitle.MatchString(w.Title)):
+			if dialog == nil {
+				dialog = &windows[i]
+			}
+		case !pids[w.PID]:
 		case isGameWindow(w) && (game == nil || w.Class == gameClass && game.Class != gameClass):
 			game = &windows[i]
 		}
 	}
-	return procs, game, crashed, nil
+	return procs, game, dialog, nil
 }
 
 func sanitize(name string) string {

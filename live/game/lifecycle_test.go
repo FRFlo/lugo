@@ -44,7 +44,8 @@ func TestDecidePolicy(t *testing.T) {
 		state ensureState
 		want  step
 	}{
-		"crash dialog":         {snapshot{Processes: running.Processes, Crashed: true}, connection{}, ensureState{}, stepRestart},
+		"passing dialog":       {snapshot{Processes: running.Processes, Crashed: true}, connection{}, ensureState{}, stepWait},
+		"crash dialog":         {snapshot{Processes: running.Processes, Crashed: true}, connection{}, ensureState{dialogSince: now.Add(-time.Minute)}, stepRestart},
 		"not running":          {snapshot{}, connection{known: true}, ensureState{}, stepLaunch},
 		"just launched":        {snapshot{}, connection{known: true}, ensureState{lastOpen: now}, stepWait},
 		"start never finished": {snapshot{}, connection{known: true}, ensureState{lastOpen: now.Add(-time.Minute)}, stepLaunch},
@@ -331,5 +332,66 @@ func TestFirstJoinNeedsNoDeclaredClient(t *testing.T) {
 	}
 	if _, err := run("game.connect", `{"address":"203.0.113.1:30120"}`); live.AsError(err).Code != live.CodeNotAllowed {
 		t.Errorf("another host: %v", err)
+	}
+}
+
+func TestLaunchStopsAtFiveMsRefusal(t *testing.T) {
+	r := newRig(t, "127.0.0.1:1")
+	refusal := window{Handle: 300, PID: 42, Class: dialogClass, Exe: "Launcher.exe", Title: "FiveM Error"}
+	r.sys.mu.Lock()
+	r.sys.procs, r.sys.wins, r.sys.fg = []process{{42, "Launcher.exe"}}, nil, window{}
+	r.sys.onOpen = func(f *fakeSys, _, _ string) {
+		f.mu.Lock()
+		f.wins = append(f.wins, refusal, notepadWin)
+		f.mu.Unlock()
+	}
+	r.sys.mu.Unlock()
+	start := time.Now()
+	out, err := r.m.launch(context.Background(), r.target(), "127.0.0.1:30120", 10*time.Second)
+	if code(err) != live.CodeFailed || !strings.Contains(err.Error(), `"FiveM Error"`) || !out.Launched || out.Running {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Fatalf("waited %s for a dialog already on screen", time.Since(start))
+	}
+	s, _ := r.call(t, "game.status", `{}`)
+	if st := s.(statusResult); st.Running || !st.CrashDialog {
+		t.Fatalf("status: %+v", st)
+	}
+	// Other programs' dialogs are not FiveM's.
+	r.sys.mu.Lock()
+	r.sys.wins = []window{{Handle: 301, PID: 99, Class: dialogClass, Exe: "notepad.exe", Title: "Save as"}}
+	r.sys.mu.Unlock()
+	if snap, _ := r.m.snapshot(); snap.Crashed {
+		t.Fatal("a notepad dialog counts as a FiveM crash")
+	}
+}
+
+func TestLaunchWaitsThroughAGameBuildSwitch(t *testing.T) {
+	r := newRig(t, "127.0.0.1:1")
+	prompt := window{Handle: 302, PID: 11, Class: dialogClass, Exe: "FiveM.exe", Title: "FiveM"}
+	newBuild := window{Handle: 101, PID: 12, Class: gameClass, Exe: "FiveM_b3889_GTAProcess.exe", Title: "FiveM"}
+	r.m.timing.hungGrace = 5 * time.Second
+	r.sys.mu.Lock()
+	r.sys.procs, r.sys.wins, r.sys.fg = nil, nil, window{}
+	r.sys.onOpen = func(f *fakeSys, _, _ string) {
+		f.mu.Lock()
+		f.procs, f.wins = []process{{11, "FiveM.exe"}}, []window{prompt}
+		f.mu.Unlock()
+		// FiveM counts down, then comes back on the build the server asks for.
+		time.AfterFunc(20*time.Millisecond, func() {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.procs = []process{{11, "FiveM.exe"}, {12, "FiveM_b3889_GTAProcess.exe"}}
+			f.wins = []window{newBuild}
+		})
+	}
+	r.sys.mu.Unlock()
+	out, err := r.m.launch(context.Background(), r.target(), "127.0.0.1:30120", 3*time.Second)
+	if err != nil || !out.Running {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if snap, _ := r.m.snapshot(); snap.Window == nil || snap.Window.Exe != newBuild.Exe || snap.Crashed {
+		t.Fatalf("after the switch: %+v", snap)
 	}
 }
