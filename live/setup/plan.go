@@ -250,8 +250,40 @@ func secretFile(dir, name, host string, moved bool) string {
 	return filepath.Join(dir, strings.TrimSuffix(name, ext)+"-"+safe+ext)
 }
 
+// execedCfg returns the server.cfg that a local process runs with +exec, or
+// the one in its data directory, so that a later call, such as one adding a
+// client, edits it without being told again.
+func execedCfg(s live.ServerConfig) string {
+	if s.Provider != "process" || s.Process == nil {
+		return ""
+	}
+	args := s.Process.Args
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] != "+exec" || !strings.HasSuffix(strings.ToLower(args[i+1]), ".cfg") {
+			continue
+		}
+		path := args[i+1]
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(s.Process.Dir, path)
+		}
+		if isFile(path) {
+			return path
+		}
+		return ""
+	}
+	// Without +exec, txAdmin and most scripts keep server.cfg in the data
+	// directory.
+	if path := filepath.Join(s.Process.Dir, "server.cfg"); s.Process.Dir != "" && isFile(path) {
+		return path
+	}
+	return ""
+}
+
 func (p *Plan) locateFiles(a Args, root string) error {
 	p.serverCfg, p.resources = a.ServerCfg, a.ResourcesDir
+	if p.serverCfg == "" {
+		p.serverCfg = execedCfg(p.config.Server)
+	}
 	if p.serverCfg != "" && !strings.HasSuffix(strings.ToLower(p.serverCfg), ".cfg") {
 		return invalid("serverCfg must name a .cfg file")
 	}

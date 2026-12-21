@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -326,7 +327,9 @@ func TestAddingAClientKeepsTheRest(t *testing.T) {
 	before, _ := live.LoadConfig()
 	token := read(t, filepath.Join(filepath.Dir(configPath), "companion.token"))
 
-	plan, err = Prepare(Args{Development: true, Clients: []ClientArgs{{"me", "license:abc"}}, ServerCfg: cfgPath}, t.TempDir())
+	// As an agent does once the player joined: only the client, not where
+	// server.cfg is.
+	plan, err = Prepare(Args{Development: true, Clients: []ClientArgs{{"me", "license:abc"}}}, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,5 +344,31 @@ func TestAddingAClientKeepsTheRest(t *testing.T) {
 	}
 	if read(t, filepath.Join(filepath.Dir(configPath), "companion.token")) != token || !strings.Contains(read(t, cfgPath), `set lugo_clients "license:abc"`) {
 		t.Fatal("the token changed or the client is not in server.cfg")
+	}
+	if outcome.ManualFile != "" || !slices.Contains(outcome.Changed, cfgPath) {
+		t.Fatalf("server.cfg was not edited: %+v", outcome)
+	}
+}
+
+func TestServerCfgOfALocalProcess(t *testing.T) {
+	data := t.TempDir()
+	write(t, filepath.Join(data, "server.cfg"), "")
+	write(t, filepath.Join(data, "other.cfg"), "")
+	for name, tc := range map[string]struct {
+		args []string
+		want string
+	}{
+		"exec":           {[]string{"+set", "x", "1", "+exec", "other.cfg"}, filepath.Join(data, "other.cfg")},
+		"absolute exec":  {[]string{"+exec", filepath.Join(data, "other.cfg")}, filepath.Join(data, "other.cfg")},
+		"data directory": {nil, filepath.Join(data, "server.cfg")},
+		"missing exec":   {[]string{"+exec", "gone.cfg"}, ""},
+	} {
+		s := live.ServerConfig{Provider: "process", Process: &live.ProcessConfig{Dir: data, Args: tc.args}}
+		if got := execedCfg(s); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
+	if got := execedCfg(live.ServerConfig{Provider: "txadmin"}); got != "" {
+		t.Errorf("txadmin: %q", got)
 	}
 }
