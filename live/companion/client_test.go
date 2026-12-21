@@ -213,3 +213,16 @@ type http404 struct{}
 func (http404) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, "Not found.", http.StatusNotFound)
 }
+
+// FXServer accepts a request at once but runs it on its main thread.
+func TestBusyServerIsExplained(t *testing.T) {
+	release := make(chan struct{})
+	server, _ := fake(t, func(callRequest) (any, *live.Error) { <-release; return nil, nil })
+	defer close(release)
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	e := live.AsError(newEnv(t, server.URL).Companion.Server(ctx, "resource.list", nil, nil))
+	if e.Code != live.CodeTimeout || !strings.Contains(e.Message, "gave no answer") || !strings.Contains(e.Hint, "main thread") {
+		t.Fatalf("%+v", e)
+	}
+}

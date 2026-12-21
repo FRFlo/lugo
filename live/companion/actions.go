@@ -47,7 +47,7 @@ func (s *service) actions() []live.Action {
 	return []live.Action{
 		{Name: "companion.install", Input: schema(`"dir":{"type":"string","description":"Workspace-relative resources directory that receives lugo_companion, for example resources/[local]."},"overwrite":{"type":"boolean","description":"Replace files that differ from this Lugo version. Default false: they are only reported."}`, "dir"), Run: s.install},
 		{Name: "companion.status", Input: schema(``), ReadOnly: true, Run: s.status},
-		{Name: "resource.list", Input: schema(`"state":{"type":"string","description":"Only resources in this state, such as started or stopped."},"contains":{"type":"string","description":"Only names containing this text."},"limit":{"type":"integer","minimum":1,"maximum":500},"offset":{"type":"integer","minimum":0}`), ReadOnly: true, Run: s.forward("resource.list")},
+		{Name: "resource.list", Input: schema(`"state":{"type":"string","description":"Only resources in this state, such as started or stopped."},"contains":{"type":"string","description":"Only names containing this text."},"limit":{"type":"integer","minimum":1,"maximum":500},"offset":{"type":"integer","minimum":0}`), ReadOnly: true, Timeout: 20 * time.Second, Run: s.forward("resource.list")},
 		{Name: "resource.refresh", Input: schema(``), Run: s.forward("resource.refresh")},
 		{Name: "resource.ensure", Input: schema(nameProp, "name"), Restart: true, Run: s.resourceOp("ensure")},
 		{Name: "resource.start", Input: schema(nameProp, "name"), Run: s.resourceOp("start")},

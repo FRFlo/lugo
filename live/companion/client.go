@@ -131,7 +131,13 @@ func (c *Client) call(ctx context.Context, identifier, method string, params, ou
 	if err != nil {
 		return live.Errorf(live.CodeInvalid, "arguments cannot be encoded: %v", err)
 	}
+	started := time.Now()
 	data, err := c.do(ctx, http.MethodPost, base+"/v1/call", token, body)
+	if errors.Is(err, context.DeadlineExceeded) {
+		// A slow method is answered by the companion itself before this.
+		return live.Errorf(live.CodeTimeout, "the companion gave no answer within %s", time.Since(started).Round(time.Second)).
+			WithHint("Resources answer from the server's main thread, unlike the endpoint server.status checks: it is probably busy starting resources or stuck in a script loop without Wait. Read server.logs, then try companion.status again later.")
+	}
 	if err != nil {
 		return err
 	}
