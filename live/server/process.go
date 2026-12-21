@@ -25,6 +25,7 @@ type processProvider struct {
 	stdin   io.WriteCloser
 	done    chan struct{} // closed when cmd has exited
 	started time.Time
+	exited  string // how the last process ended
 	sink    sink
 }
 
@@ -50,7 +51,7 @@ func (p *processProvider) info(context.Context) (info, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if !p.running() {
-		return info{State: stateOffline}, nil
+		return info{State: stateOffline, Exited: p.exited}, nil
 	}
 	return info{State: stateRunning, Uptime: time.Since(p.started)}, nil
 }
@@ -91,12 +92,12 @@ func (p *processProvider) start() error {
 			WithHint("Check server.process.command and server.process.dir in the live configuration.")
 	}
 	done := make(chan struct{})
-	p.cmd, p.stdin, p.done, p.started = cmd, stdin, done, time.Now()
+	p.cmd, p.stdin, p.done, p.started, p.exited = cmd, stdin, done, time.Now(), ""
 	go func() {
 		err := cmd.Wait()
 		out.close()
 		p.mu.Lock()
-		p.stdin = nil
+		p.stdin, p.exited = nil, exitText(err)
 		sink := p.sink
 		p.mu.Unlock()
 		close(done)

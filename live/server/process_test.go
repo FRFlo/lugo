@@ -35,6 +35,10 @@ func fakeFXServer(mode string) {
 		_ = child.Start()
 		fmt.Printf("child %d\n", child.Process.Pid)
 	}
+	if mode == "refused" {
+		fmt.Println("Could not authenticate server license key.")
+		os.Exit(1)
+	}
 	scanner := bufio.NewScanner(os.Stdin)
 	for scanner.Scan() {
 		switch line := scanner.Text(); {
@@ -167,5 +171,31 @@ func TestProcessEndsWithTheContext(t *testing.T) {
 	}
 	if i, _ := p.info(context.Background()); i.State != stateOffline {
 		t.Fatalf("process survived: %+v", i)
+	}
+}
+
+func TestStartFailsAsSoonAsTheProcessExits(t *testing.T) {
+	p, _ := startProcess(t, "refused")
+	s := newService(t, newGame(t), p)
+	p.mu.Lock()
+	p.sink = sink{line: s.feed, state: s.recordState}
+	p.mu.Unlock()
+	for _, action := range []string{"server.start", "server.restart", "server.ensure_up"} {
+		started := time.Now()
+		e := live.AsError(call(t, s, action, `{"timeoutSec":30}`, nil))
+		if e == nil || e.Code != live.CodeFailed || !strings.Contains(e.Message, "exit status 1") || !strings.Contains(e.Hint, "license key") {
+			t.Fatalf("%s: %+v", action, e)
+		}
+		if time.Since(started) > 10*time.Second {
+			t.Fatalf("%s waited for its whole timeout", action)
+		}
+	}
+	// The next start is not judged by the previous exit.
+	t.Setenv("LUGO_FAKE_FXSERVER", "normal")
+	if err := p.power(t.Context(), "start"); err != nil {
+		t.Fatal(err)
+	}
+	if i, _ := p.info(t.Context()); i.State != stateRunning || i.Exited != "" {
+		t.Fatalf("info = %+v", i)
 	}
 }

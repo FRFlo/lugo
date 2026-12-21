@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -186,6 +187,9 @@ func (s *service) run(ctx context.Context, signal string, timeout time.Duration)
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
+		if errors.Is(err, errExited) {
+			return nil, s.exited(signal, final.Exited, cursor)
+		}
 		return nil, s.unconfirmed(signal, timeout, cursor, err)
 	}
 	result.Done = true
@@ -208,6 +212,26 @@ func (s *service) unconfirmed(signal string, timeout time.Duration, cursor uint6
 		hint = "Script errors seen meanwhile: " + strings.Join(texts, " | ") + ". " + hint
 	}
 	return live.Errorf(live.CodeTimeout, "%s", message).WithHint(hint)
+}
+
+var errExited = errors.New("the server process exited")
+
+// exited reports a process that ended before it answered. The reason is
+// usually in its last lines, such as a refused license key.
+func (s *service) exited(signal, how string, cursor uint64) error {
+	hint := "Check server.logs. Fix the cause before trying again."
+	match, _ := live.Match{Source: live.SourceServer}.Compile()
+	found, _, _ := s.env.Timeline.Since(cursor, func(e live.Entry) bool {
+		return match(e) && (e.Kind == live.KindLog || e.Kind == live.KindError) && strings.TrimSpace(e.Text) != ""
+	}, 0)
+	var texts []string
+	for _, e := range found[max(len(found)-5, 0):] {
+		texts = append(texts, cut(e.Text, 200))
+	}
+	if len(texts) > 0 {
+		hint = "Last console lines: " + strings.Join(texts, " | ") + ". " + hint
+	}
+	return live.Errorf(live.CodeFailed, "server.%s failed: the server process ended before it answered (%s)", signal, how).WithHint(hint)
 }
 
 func cut(text string, n int) string {
@@ -241,6 +265,9 @@ func (s *service) awaitUp(ctx context.Context, needDown bool, before info) (info
 		}
 		if up && sawDown {
 			return last, nil
+		}
+		if !up && last.Exited != "" {
+			return last, errExited
 		}
 		if sleep(ctx, pollInterval) != nil {
 			break

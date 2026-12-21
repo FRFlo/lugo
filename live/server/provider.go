@@ -25,6 +25,8 @@ type info struct {
 	Uptime    time.Duration `json:"-"`
 	UptimeSec int64         `json:"uptimeSec,omitempty"`
 	Detail    string        `json:"detail,omitempty"`
+	// Exited is how the last process ended, only known for a local process.
+	Exited string `json:"exited,omitempty"`
 	// CPU (percent) and MemoryBytes come from the last stats the panel pushed.
 	CPU         float64 `json:"cpu,omitempty"`
 	MemoryBytes int64   `json:"memoryBytes,omitempty"`
