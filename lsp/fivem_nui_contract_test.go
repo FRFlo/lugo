@@ -108,3 +108,29 @@ func nuiPublishedDiagnostics(t *testing.T, h *fiveMFixtureHarness, uri string) (
 	}
 	return false, nil
 }
+
+func TestNUIContractAcceptsNamesPassedToHelpers(t *testing.T) {
+	tests := []struct {
+		name, lua, js string
+		missing       bool
+	}{
+		{"callback through a method", `RegisterNUICallback('send', function() end)`, `class A { m(){ return this.post('send', {}) } }`, false},
+		{"callback in a bundle", `RegisterNUICallback('send', function() end)`, `key:"m",value:function(){return this.post("send",{a:1})}`, false},
+		{"message in a switch", `SendNUIMessage({ action = 'open' })`, "switch (data.action) { case `open`: show() }", false},
+		{"callback never used", `RegisterNUICallback('send', function() end)`, `this.post('sendAll')`, true},
+		{"message never used", `SendNUIMessage({ action = 'open' })`, `this.open()`, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newNUIContractDiagnosticHarness(t)
+			h.writeWorkspaceFile("resource/client.lua", tt.lua+"\n")
+			h.writeWorkspaceFile("resource/ui.js", tt.js)
+			h.server.refreshWorkspace()
+			doc := h.server.Documents[h.server.pathToURI(h.root+"/resource/client.lua")]
+			diags := h.server.buildFiveMNUIContractDiagnostics(doc)
+			if got := hasDiagnosticCode(diags, "fivem-nui-missing-handler"); got != tt.missing {
+				t.Fatalf("missing = %v, want %v: %#v", got, tt.missing, diags)
+			}
+		})
+	}
+}

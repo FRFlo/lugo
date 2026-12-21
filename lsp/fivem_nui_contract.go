@@ -353,7 +353,7 @@ func (s *Server) buildFiveMNUIContractDiagnostics(doc *Document) []Diagnostic {
 		if bytes.Contains(src, []byte("RegisterNUICallback")) {
 			for _, m := range nuiCallbackLuaRE.FindAllSubmatchIndex(src, -1) {
 				name := string(src[m[2]:m[3]])
-				if !hasNUIName(files, name, false) {
+				if !mentionsNUIName(files, name) {
 					out = append(out, nuiDiag(src, m[2], m[3], "fivem-nui-missing-handler", fmt.Sprintf(s.message("nui.callback-missing"), name)))
 				}
 			}
@@ -361,7 +361,7 @@ func (s *Server) buildFiveMNUIContractDiagnostics(doc *Document) []Diagnostic {
 		if bytes.Contains(src, []byte("SendNUIMessage")) {
 			for _, m := range nuiMessageRE.FindAllSubmatchIndex(src, -1) {
 				name := string(src[m[4]:m[5]])
-				if !hasNUIName(files, name, true) {
+				if !mentionsNUIName(files, name) {
 					out = append(out, nuiDiag(src, m[4], m[5], "fivem-nui-missing-handler", fmt.Sprintf(s.message("nui.message-missing"), name)))
 				}
 			}
@@ -382,10 +382,21 @@ func (s *Server) buildFiveMNUIContractDiagnostics(doc *Document) []Diagnostic {
 	return out
 }
 
-func hasNUIName(files []nuiContractFile, name string, message bool) bool {
+// mentionsNUIName reports whether an asset uses name, directly or as a string
+// literal: pages often call callbacks through a helper, such as
+// this.post('name'), or dispatch messages with case 'name'. Such a literal is
+// enough to not report the name as missing, but does not prove a contract.
+func mentionsNUIName(files []nuiContractFile, name string) bool {
 	for _, f := range files {
 		for _, n := range f.names {
 			if n.name == name {
+				return true
+			}
+		}
+	}
+	for _, f := range files {
+		for _, quote := range []string{"'", `"`, "`"} {
+			if bytes.Contains(f.src, []byte(quote+name+quote)) {
 				return true
 			}
 		}
