@@ -398,3 +398,39 @@ func TestStopNotConfirmedWhileTheServerStillAnswers(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+type busyCompanion struct {
+	fakeCompanion
+	answer func(context.Context) error
+}
+
+func (c *busyCompanion) Server(ctx context.Context, _ string, _, _ any) error { return c.answer(ctx) }
+
+func TestStartTellsWhetherScriptsRun(t *testing.T) {
+	ready, silent := true, false
+	for name, tt := range map[string]struct {
+		answer func(context.Context) error
+		want   *bool
+	}{
+		"ready":   {func(context.Context) error { return nil }, &ready},
+		"loading": {func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }, &silent},
+		"missing": {func(context.Context) error { return live.Errorf(live.CodeNotFound, "not running") }, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newGame(t)
+			p := &fakeProvider{}
+			p.set(stateOffline, 0)
+			p.onPower = func(string) { g.up.Store(true); p.set(stateRunning, time.Second) }
+			s := newService(t, g, p)
+			s.env.Config.Companion.URL = "http://127.0.0.1:1/lugo_companion"
+			s.env.Companion = &busyCompanion{answer: tt.answer}
+			var out lifecycleResult
+			if err := call(t, s, "server.start", `{"timeoutSec":1}`, &out); err != nil || !out.Done {
+				t.Fatalf("%+v %v", out, err)
+			}
+			if (out.ScriptsReady == nil) != (tt.want == nil) || tt.want != nil && *out.ScriptsReady != *tt.want {
+				t.Fatalf("ready = %v", out.ScriptsReady)
+			}
+		})
+	}
+}

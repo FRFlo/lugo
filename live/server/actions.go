@@ -108,12 +108,15 @@ type lifecycleArgs struct {
 }
 
 type lifecycleResult struct {
-	Action        string       `json:"action"`
-	Done          bool         `json:"done"`
-	AlreadyDone   bool         `json:"alreadyDone,omitempty"`
-	Cause         string       `json:"cause,omitempty"`
-	DurationMs    int64        `json:"durationMs"`
-	Process       *info        `json:"process,omitempty"`
+	Action      string `json:"action"`
+	Done        bool   `json:"done"`
+	AlreadyDone bool   `json:"alreadyDone,omitempty"`
+	Cause       string `json:"cause,omitempty"`
+	DurationMs  int64  `json:"durationMs"`
+	Process     *info  `json:"process,omitempty"`
+	// ScriptsReady tells whether resources answer, which comes after the game
+	// endpoint does. It is absent when the companion cannot tell.
+	ScriptsReady  *bool        `json:"scriptsReady,omitempty"`
 	StartupErrors []live.Entry `json:"startupErrors,omitempty"`
 	LastErrors    []live.Entry `json:"lastErrors,omitempty"`
 	LastLines     []string     `json:"lastLines,omitempty"`
@@ -194,7 +197,12 @@ func (s *service) run(ctx context.Context, signal string, timeout time.Duration)
 	}
 	result.Done = true
 	if signal == "start" || signal == "restart" {
+		result.ScriptsReady = s.awaitScripts(waitCtx)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		s.settle(ctx, cursor)
+		result.DurationMs = time.Since(started).Milliseconds()
 		result.StartupErrors = s.errorsSince(cursor)
 	}
 	return result, nil
@@ -296,6 +304,22 @@ func (s *service) awaitDown(ctx context.Context) (info, error) {
 			return last, fmt.Errorf("the process is still %s", last.State)
 		}
 	}
+}
+
+// awaitScripts waits until the companion answers. The game endpoint does so
+// from a network thread while the main thread is still starting resources,
+// sometimes for a minute. Only silence is worth waiting for: any other failure
+// means that the companion is missing or misconfigured.
+func (s *service) awaitScripts(ctx context.Context) *bool {
+	if s.env.Companion == nil || s.env.Config.Companion.URL == "" {
+		return nil
+	}
+	err := s.env.Companion.Server(ctx, "companion.status", nil, nil)
+	if err != nil && ctx.Err() == nil && live.AsError(err).Code != live.CodeTimeout {
+		return nil
+	}
+	ready := err == nil
+	return &ready
 }
 
 func sleep(ctx context.Context, d time.Duration) error {
