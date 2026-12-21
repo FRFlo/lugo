@@ -341,7 +341,8 @@ func (c *Config) Exposes(action string) bool {
 // Client returns the named tester, or the first one when name is empty.
 func (c *Config) Client(name string) (*ClientConfig, error) {
 	if len(c.Clients) == 0 {
-		return nil, Errorf(CodeNotConfigured, "no client is declared in the live configuration")
+		return nil, Errorf(CodeNotConfigured, "no client is declared in the live configuration").
+			WithHint("Once the player is connected, the server console command lugo_players gives its identifier. Then call lugo_setup_apply with clients.")
 	}
 	if name == "" {
 		return &c.Clients[0], nil

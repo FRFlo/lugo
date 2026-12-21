@@ -296,3 +296,40 @@ func TestEverythingIsUnsupportedOffWindows(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// Declaring a client needs the identifier the server sees once it has joined.
+func TestFirstJoinNeedsNoDeclaredClient(t *testing.T) {
+	r := newRig(t, "127.0.0.1:1")
+	r.cfg.Clients = nil
+	r.m = newManager(r.env, r.m.p)
+	r.m.timing.poll = 5 * time.Millisecond
+	actions := map[string]live.Action{}
+	for _, a := range r.m.actions() {
+		actions[a.Name] = a
+	}
+	run := func(name, args string) (map[string]any, error) {
+		result, err := actions[name].Run(t.Context(), json.RawMessage(args))
+		data, _ := json.Marshal(result)
+		var out map[string]any
+		_ = json.Unmarshal(data, &out)
+		return out, err
+	}
+	for _, name := range []string{"game.launch", "game.connect"} {
+		out, err := run(name, `{"address":"127.0.0.1:30130"}`)
+		if next, _ := out["next"].(string); err != nil || !strings.Contains(next, "lugo_players") || out["connected"] == true {
+			t.Fatalf("%s: %v %v", name, out, err)
+		}
+	}
+	if out, err := run("game.status", `{}`); err != nil || out["running"] != true || out["connection"] != "unknown" {
+		t.Fatalf("status: %v %v", out, err)
+	}
+	// Observing and controlling the player still needs a declared client.
+	for name, args := range map[string]string{"game.capture": `{}`, "game.key": `{"keys":"W"}`, "game.command": `{"command":"x"}`, "game.logs": `{}`, "game.launch": `{"client":"other"}`} {
+		if _, err := run(name, args); err == nil {
+			t.Errorf("%s is allowed without a declared client", name)
+		}
+	}
+	if _, err := run("game.connect", `{"address":"203.0.113.1:30120"}`); live.AsError(err).Code != live.CodeNotAllowed {
+		t.Errorf("another host: %v", err)
+	}
+}

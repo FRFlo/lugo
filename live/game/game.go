@@ -27,6 +27,10 @@ type manager struct {
 	timing    timing
 	mu        sync.Mutex
 	targets   map[string]*target
+	// local is the game of this computer while no client is declared. It only
+	// serves to join a first time, since declaring a client needs the identifier
+	// that the server sees then.
+	local *target
 }
 
 func Register(env *live.Env) error {
@@ -41,6 +45,9 @@ func newManager(env *live.Env, p platform) *manager {
 	m.emergency = &emergency{registry: env.Registry, timeline: env.Timeline}
 	if env.Config == nil {
 		return m
+	}
+	if len(env.Config.Clients) == 0 {
+		m.local = &target{console: newGameConsole(env, "", defaultConsole), input: newInput(env.Context, p)}
 	}
 	for _, cfg := range env.Config.Clients {
 		m.targets[cfg.Name] = &target{
@@ -89,6 +96,20 @@ func (m *manager) client(name string) (*target, error) {
 	}
 	return m.targets[cfg.Name], nil
 }
+
+// clientOrLocal also accepts the game of this computer before any client is
+// declared.
+func (m *manager) clientOrLocal(name string) (*target, error) {
+	if m.local != nil && name == "" {
+		return m.local, nil
+	}
+	return m.client(name)
+}
+
+func (t *target) undeclared() bool { return t.cfg.Name == "" }
+
+// declareNext is what follows a first join.
+const declareNext = "No client is declared, so the connection cannot be confirmed. Once the player has joined, run the server console command lugo_players, ask the user which one they are, then call lugo_setup_apply with clients."
 
 func (m *manager) requireSystem() error {
 	if !m.p.supported {

@@ -280,6 +280,11 @@ func (p *Plan) next(out *Outcome) []string {
 	if out.Manual == nil {
 		steps = append(steps, "server.cfg now contains a secret token, as sv_licenseKey is: tell the user not to commit or share it, and do not print it.")
 	}
+	process := p.config.Server.Provider == "process"
+	if process {
+		// The new configuration replaces the environment that owned the process.
+		restart = "If Lugo had started the server, applying this configuration stopped it: start it with lugo_server_ensure_up, then let the player join again."
+	}
 	steps = append(steps, restart)
 	if out.Config.Companion.URL == "" {
 		step := "The companion address is missing. Run the server console command web_baseUrl"
@@ -289,13 +294,15 @@ func (p *Plan) next(out *Outcome) []string {
 		steps = append(steps, step+", then call lugo_setup_apply with companionUrl https://<that address>/lugo_companion. This sends requests through the Cfx.re proxy; tell the user.")
 	}
 	if len(p.clients) == 0 {
-		step := "No player is declared. Ask the user to join the server, then run the server console command lugo_players"
+		step := "No player is declared. Join the server with lugo_game_launch when the game runs on this Windows computer, or ask the user to join, then run the server console command lugo_players"
 		if hasProvider {
 			step += " with lugo_server_command"
 		}
 		steps = append(steps, step+". Ask the user which one they are, then call lugo_setup_apply with clients, together with companionUrl if it is missing.")
 	}
+	if !process {
+		steps = append(steps, "If the server already ran with the companion, changing clients needs no restart: run set lugo_clients \"<identifiers separated by commas>\" in the server console.")
+	}
 	return append(steps,
-		"If the server already ran with the companion, changing clients needs no restart: run set lugo_clients \"<identifiers separated by commas>\" in the server console.",
 		"Finish with lugo_live_status, fix what does not answer, and tell the user what works and what does not.")
 }

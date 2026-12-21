@@ -47,6 +47,9 @@ type connection struct {
 // probe asks the player's state through the companion: it only answers while
 // the client is in the session, which is the confirmation we need.
 func (m *manager) probe(ctx context.Context, t *target, running bool) connection {
+	if t.undeclared() {
+		return connection{}
+	}
 	if !running {
 		return connection{known: true}
 	}
@@ -192,6 +195,7 @@ type launchResult struct {
 	Launched bool   `json:"launched"`
 	Running  bool   `json:"running"`
 	Address  string `json:"address,omitempty"`
+	Next     string `json:"next,omitempty"`
 }
 
 // launch starts the game, which connects to address on its own. It confirms the
@@ -200,7 +204,11 @@ func (m *manager) launch(ctx context.Context, t *target, address string, wait ti
 	if snap, err := m.snapshot(); err != nil {
 		return launchResult{}, err
 	} else if len(snap.Processes) > 0 && snap.Window != nil {
-		return launchResult{Running: true}, nil
+		res := launchResult{Running: true}
+		if t.undeclared() {
+			res.Next = "The game was already running: call game.connect to join the server. " + declareNext
+		}
+		return res, nil
 	}
 	if err := m.open(t, address); err != nil {
 		return launchResult{}, live.Errorf(live.CodeFailed, "cannot start the game: %v", err)
@@ -212,7 +220,11 @@ func (m *manager) launch(ctx context.Context, t *target, address string, wait ti
 	}) {
 		return launchResult{Launched: true, Address: address}, live.Errorf(live.CodeTimeout, "the game was started but no game window appeared within %s", wait)
 	}
-	return launchResult{Launched: true, Running: true, Address: address}, nil
+	res := launchResult{Launched: true, Running: true, Address: address}
+	if t.undeclared() {
+		res.Next = declareNext
+	}
+	return res, nil
 }
 
 type connectResult struct {
@@ -221,9 +233,9 @@ type connectResult struct {
 	// AlreadyConnected is true when nothing had to be done.
 	AlreadyConnected bool   `json:"alreadyConnected,omitempty"`
 	Address          string `json:"address"`
+	Next             string `json:"next,omitempty"`
 }
 
-// connect joins the server and waits until the companion sees the player.
 func (m *manager) connect(ctx context.Context, t *target, address string, wait time.Duration) (connectResult, error) {
 	res := connectResult{Address: address}
 	snap, err := m.snapshot()
@@ -231,6 +243,14 @@ func (m *manager) connect(ctx context.Context, t *target, address string, wait t
 		return res, err
 	}
 	running := len(snap.Processes) > 0 && snap.Window != nil
+	if t.undeclared() {
+		if err := m.open(t, address); err != nil {
+			return res, live.Errorf(live.CodeFailed, "cannot start the game: %v", err)
+		}
+		m.note(t, "game.connect", "connecting to the server")
+		res.Next = declareNext
+		return res, nil
+	}
 	c := m.probe(ctx, t, running)
 	if !c.known {
 		return res, noCompanion()

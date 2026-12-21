@@ -129,7 +129,7 @@ The other two server providers replace the `pterodactyl` block:
 | Field | Meaning |
 | --- | --- |
 | `name` | Unique name used by the `client` argument of actions. Required. |
-| `identifier` | FiveM identifier such as `license:...`. Only declared identifiers can be observed or controlled. `lugo_live_status` reports client names only. Required. |
+| `identifier` | FiveM identifier such as `license:...`. Only declared identifiers can be observed or controlled. Without any client, the agent can still start, connect and close the game of this computer, so that you can join once and read your identifier with `lugo_players`. `lugo_live_status` reports client names only. Required. |
 | `game` | How to start the game. Empty uses the `fivem://` protocol handler. |
 | `devToolsUrl` | CEF remote debugging address of the game. Default `http://127.0.0.1:13172`. |
 | `consoleAddress` | FiveM DevCon address. Default `127.0.0.1:29200`. |

@@ -26,6 +26,10 @@ const (
 
 // handle decodes the arguments, selects the client and runs f.
 func handle[A interface{ clientName() string }](m *manager, need needs, f func(context.Context, *target, A) (any, error)) func(context.Context, json.RawMessage) (any, error) {
+	return handleWith(m, need, m.client, f)
+}
+
+func handleWith[A interface{ clientName() string }](m *manager, need needs, pick func(string) (*target, error), f func(context.Context, *target, A) (any, error)) func(context.Context, json.RawMessage) (any, error) {
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var a A
 		if err := live.Decode(raw, &a); err != nil {
@@ -41,7 +45,7 @@ func handle[A interface{ clientName() string }](m *manager, need needs, f func(c
 				return nil, err
 			}
 		}
-		t, err := m.client(a.clientName())
+		t, err := pick(a.clientName())
 		if err != nil {
 			return nil, err
 		}
@@ -109,11 +113,11 @@ func (m *manager) actions() []live.Action {
 	act := func(name, schema string, run func(context.Context, json.RawMessage) (any, error)) live.Action {
 		return live.Action{Name: name, Input: json.RawMessage(schema), Local: true, Run: run}
 	}
-	status := act("game.status", obj("", ""), handle(m, anySystem, func(ctx context.Context, t *target, _ base) (any, error) {
+	status := act("game.status", obj("", ""), handleWith(m, anySystem, m.clientOrLocal, func(ctx context.Context, t *target, _ base) (any, error) {
 		return m.status(ctx, t)
 	}))
 	status.ReadOnly = true
-	launch := act("game.launch", obj("", addressProp, timeoutProp), handle(m, windowsOnly, func(ctx context.Context, t *target, a launchArgs) (any, error) {
+	launch := act("game.launch", obj("", addressProp, timeoutProp), handleWith(m, windowsOnly, m.clientOrLocal, func(ctx context.Context, t *target, a launchArgs) (any, error) {
 		address, err := m.address(a.Address)
 		if e := live.AsError(err); e != nil && (e.Code != live.CodeNotConfigured || t.cfg.Game == "") {
 			return nil, err
@@ -125,7 +129,7 @@ func (m *manager) actions() []live.Action {
 		return m.launch(ctx, t, address, wait)
 	}))
 	launch.Restart, launch.Timeout = true, long
-	connect := act("game.connect", obj("", addressProp, timeoutProp), handle(m, windowsOnly, func(ctx context.Context, t *target, a launchArgs) (any, error) {
+	connect := act("game.connect", obj("", addressProp, timeoutProp), handleWith(m, windowsOnly, m.clientOrLocal, func(ctx context.Context, t *target, a launchArgs) (any, error) {
 		address, wait, err := m.joinArgs(a)
 		if err != nil {
 			return nil, err
@@ -149,7 +153,7 @@ func (m *manager) actions() []live.Action {
 		return m.connect(ctx, t, address, wait)
 	}))
 	reconnect.Restart, reconnect.Timeout = true, long
-	closing := act("game.close", obj("", `"timeoutSec":{"type":"integer","minimum":1,"maximum":120,"description":"Seconds granted to the graceful quit before FiveM processes are terminated. Default 15."}`), handle(m, windowsOnly, func(ctx context.Context, t *target, a closeArgs) (any, error) {
+	closing := act("game.close", obj("", `"timeoutSec":{"type":"integer","minimum":1,"maximum":120,"description":"Seconds granted to the graceful quit before FiveM processes are terminated. Default 15."}`), handleWith(m, windowsOnly, m.clientOrLocal, func(ctx context.Context, t *target, a closeArgs) (any, error) {
 		grace, err := seconds(a.TimeoutSec, 15, closeGraceMax)
 		if err != nil {
 			return nil, err
