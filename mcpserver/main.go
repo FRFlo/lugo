@@ -52,6 +52,7 @@ type server struct {
 	observability     observability
 	codeActionsMu     sync.Mutex
 	issuedCodeActions map[string]issuedCodeAction
+	live              liveControl
 }
 
 type issuedCodeAction struct {
@@ -209,6 +210,7 @@ func Run(root string) (runErr error) {
 	s.registerTools(mcpServer)
 	s.registerResources(mcpServer)
 	s.registerPrompts(mcpServer)
+	defer s.stopLive()
 	if err := mcpServer.Run(context.Background(), &mcp.StdioTransport{}); err != nil && !errors.Is(err, io.EOF) {
 		return fmt.Errorf(message("mcp.run.transport"), err)
 	}
@@ -252,6 +254,7 @@ func (s *server) registerTools(m *mcp.Server) {
 	s.registerASTTools(m)
 	s.registerApplyEditTools(m)
 	s.registerFileTools(m)
+	s.registerLiveTools(m)
 	fileSchema := schema(`{"type":"object","required":["path"],"properties":{"path":{"type":"string"},"options":{"type":"object"}}}`)
 	positionSchema := schema(`{"type":"object","required":["path","line","character"],"properties":{"path":{"type":"string"},"line":{"type":"integer","minimum":0},"character":{"type":"integer","minimum":0},"includeDeclaration":{"type":"boolean"}}}`)
 	rangeSchema := schema(`{"type":"object","required":["path","line","character","endLine","endCharacter"],"properties":{"path":{"type":"string"},"line":{"type":"integer","minimum":0},"character":{"type":"integer","minimum":0},"endLine":{"type":"integer","minimum":0},"endCharacter":{"type":"integer","minimum":0},"options":{"type":"object"},"context":{"type":"object"}}}`)

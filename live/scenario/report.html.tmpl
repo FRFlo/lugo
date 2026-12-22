@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{.L.title}}: {{.R.Scenario}}</title>
+<style>
+:root{--bg:#fff;--fg:#1b1f24;--muted:#5b6570;--line:#d7dce1;--card:#f6f8fa;--ok:#1a7f37;--bad:#cf222e;--warn:#9a6700;--code:#eef1f4}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1317;--fg:#e6e9ec;--muted:#98a2ad;--line:#2b333b;--card:#161b21;--ok:#3fb950;--bad:#ff7b72;--warn:#d29922;--code:#1d242c}}
+body{margin:0;padding:24px;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1000px;margin:auto}
+h1{font-size:1.5rem;margin:0 0 4px}h2{font-size:1.1rem;margin:28px 0 8px}h3{font-size:1rem;margin:20px 0 6px}
+.muted{color:var(--muted)}
+.badge{display:inline-block;padding:2px 10px;border-radius:12px;font-weight:600;border:1px solid currentColor}
+.passed{color:var(--ok)}.failed{color:var(--bad)}.flaky,.cancelled,.skipped{color:var(--warn)}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+pre,code{background:var(--code);border-radius:4px;font:13px/1.4 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+pre{padding:8px;margin:4px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:10px 0}
+img{max-width:100%;border:1px solid var(--line);border-radius:6px}
+figure{margin:8px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>{{.L.title}}: {{.R.Scenario}}</h1>
+<p><span class="badge {{.R.Verdict}}">{{index .L .R.Verdict}}</span>
+ <span class="muted">{{.R.Started.Format "2006-01-02 15:04:05 MST"}} · {{.L.duration}} {{ms .R.DurationMs}}{{if gt .R.Repeat 1}} · {{.L.passrate}} {{pct .R.PassRate}} ({{.R.Repeat}} {{.L.runs}}){{end}}</span></p>
+{{with .R.Description}}<p>{{.}}</p>{{end}}
+{{if .R.Resources}}<p class="muted">{{.L.resources}}: {{range $i, $r := .R.Resources}}{{if $i}}, {{end}}<code>{{$r}}</code>{{end}}</p>{{end}}
+
+{{range .R.Runs}}
+<h2>{{$.L.run}} {{.Index}} <span class="badge {{.Verdict}}">{{index $.L .Verdict}}</span> <span class="muted">{{ms .DurationMs}}</span></h2>
+{{with .Failure}}
+<div class="card"><strong class="failed">{{$.L.failure}}</strong>
+<div>{{.Phase}} #{{.Step}} {{.Name}}</div>
+<div>{{.Message}}</div>
+{{if .Expected}}<div class="muted">{{$.L.expected}}</div><pre>{{.Expected}}</pre>{{end}}
+{{if .Actual}}<div class="muted">{{$.L.actual}}</div><pre>{{.Actual}}</pre>{{end}}
+</div>
+{{end}}
+{{if .Errors}}
+<h3>{{$.L.script_errors}}</h3>
+<table>{{range .Errors}}<tr><td><code>{{.Resource}}</code></td><td>{{.Text}}</td><td>{{if .File}}<code>{{.File}}:{{.Line}}</code>{{end}}</td></tr>{{end}}</table>
+{{end}}
+<h3>{{$.L.steps}}</h3>
+<table>
+<tr><th>#</th><th>{{$.L.phase}}</th><th>{{$.L.step}}</th><th>{{$.L.status}}</th><th>{{$.L.duration}}</th></tr>
+{{range .Steps}}
+<tr><td>{{.Index}}</td><td>{{index $.L .Phase}}</td><td>{{.Name}}{{if and .Do (ne .Do .Name)}} <code>{{.Do}}</code>{{end}}</td>
+<td><span class="{{.Status}}">{{index $.L .Status}}</span>{{if gt .Attempts 1}} <span class="muted">({{.Attempts}} {{$.L.attempts}})</span>{{end}}</td><td>{{ms .DurationMs}}</td></tr>
+{{if .Message}}<tr><td></td><td colspan="4">{{.Message}}
+{{if .Expected}}<div class="muted">{{$.L.expected}}</div><pre>{{.Expected}}</pre>{{end}}
+{{if .Actual}}<div class="muted">{{$.L.actual}}</div><pre>{{.Actual}}</pre>{{end}}
+{{if .Around}}<details><summary>{{$.L.entries}} ({{len .Around}})</summary>
+<table>{{range .Around}}<tr><td>{{.Seq}}</td><td>{{.Time}}</td><td>{{.Source}}/{{.Kind}}</td><td>{{.Resource}}</td><td>{{.Text}}{{if .File}} <code>{{.File}}:{{.Line}}</code>{{end}}</td></tr>{{end}}</table></details>{{end}}
+</td></tr>{{end}}
+{{end}}
+</table>
+{{if .Captures}}
+<h3>{{$.L.captures}}</h3>
+{{range .Captures}}<figure><figcaption>{{.Label}}</figcaption>{{if .HasImage}}<img alt="{{.Label}}" src="{{.DataURI}}">{{else}}<span class="muted">{{.Note}}</span>{{end}}</figure>{{end}}
+{{end}}
+{{end}}
+
+{{if .R.DiffStat}}<h2>{{.L.diffstat}}</h2><pre>{{.R.DiffStat}}</pre>{{end}}
+<h2>{{.L.usage}}</h2>
+<p class="muted">{{.L.actions}}: {{.R.UsageBefore.Actions}} → {{.R.UsageAfter.Actions}} / {{.R.UsageAfter.MaxActions}} · {{.L.restarts}}: {{.R.UsageBefore.Restarts}} → {{.R.UsageAfter.Restarts}} / {{.R.UsageAfter.MaxRestarts}}</p>
+</main>
+</body>
+</html>

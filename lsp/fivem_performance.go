@@ -97,6 +97,7 @@ func performanceLookupCall(name string) bool {
 }
 
 func performanceSQLCall(name string) bool {
-	lower := strings.ToLower(name)
+	// "async" contains "sync".
+	lower := strings.ReplaceAll(strings.ToLower(name), "async", "")
 	return strings.Contains(lower, "sync") && (strings.Contains(lower, "mysql") || strings.Contains(lower, "sql") || strings.Contains(lower, "query") || strings.Contains(lower, "execute"))
 }

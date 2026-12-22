@@ -170,6 +170,13 @@
                         "scope": "window",
                         "markdownDescription": "%setting.lugo.telemetry.enabled%",
                         "order": 5
+                    },
+                    "lugo.live.config": {
+                        "type": "string",
+                        "default": "",
+                        "scope": "machine",
+                        "markdownDescription": "%setting.lugo.live.config%",
+                        "order": 6
                     }
                 }
             },

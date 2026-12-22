@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Lugo live scenario",
+  "$ref": "#/$defs/scenario",
+  "$defs": {
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["steps"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$", "description": "File name when saved. Letters, digits, dash and underscore."},
+        "description": {"type": "string", "description": "What the scenario proves."},
+        "resources": {"type": "array", "items": {"type": "string"}, "description": "Resources under test. Script errors of these resources fail the run, and change.verify uses the list to pick scenarios."},
+        "client": {"type": "string", "description": "Declared client name given to every step that accepts one and does not set it. Default: the first client."},
+        "timeoutSec": {"type": "integer", "minimum": 1, "maximum": 1800, "description": "Deadline for setup and steps together. Default 300. Teardown has its own bounded time."},
+        "allowErrors": {"type": "boolean", "description": "Do not fail when a script error of one of the resources appears during the run."},
+        "variables": {"type": "object", "description": "Initial variables, usable as ${name} or ${name.path}."},
+        "setup": {"type": "array", "items": {"$ref": "#/$defs/step"}, "description": "Runs first. A failure skips the steps; teardown still runs."},
+        "steps": {"type": "array", "minItems": 1, "maxItems": 200, "items": {"$ref": "#/$defs/step"}},
+        "teardown": {"type": "array", "items": {"$ref": "#/$defs/step"}, "description": "Always runs, even after a failure or a cancellation, except after an emergency stop."}
+      }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "description": "Label shown in the report."},
+        "do": {"type": "string", "description": "Action name such as player.teleport. Not scenario.* or change.*. Without do, the step only waits or asserts."},
+        "with": {"type": "object", "description": "Arguments of the action. Strings may use ${variable} interpolation; a string that is only one reference keeps the JSON type."},
+        "save": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$", "description": "Variable receiving the action result, or the matched entry of a step without do. With do and waitFor, the entry is saved as <save>_entry."},
+        "expect": {"type": "array", "items": {"$ref": "#/$defs/condition"}, "description": "Conditions on the action result. Without do they apply to the variables."},
+        "waitFor": {"$ref": "#/$defs/waitFor"},
+        "expectNo": {"$ref": "#/$defs/expectNo"},
+        "expectError": {"type": "string", "description": "The action must fail with this error code, for example not_found."},
+        "retry": {"$ref": "#/$defs/retry"},
+        "capture": {"type": "boolean", "description": "true: capture the screen after the step. false: never. Default: only when the step fails."},
+        "continueOnFailure": {"type": "boolean", "description": "Keep running the next steps after a failure of this step. The run still fails."}
+      }
+    },
+    "condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op"],
+      "properties": {
+        "path": {"type": "string", "description": "Dotted path with array indexes (a.b[0].c, negative index counts from the end) or JSON pointer (/a/b/0). Empty means the whole value."},
+        "op": {"enum": ["equals", "not_equals", "contains", "matches", "exists", "absent", "gt", "gte", "lt", "lte", "near"]},
+        "value": {"description": "Operand. For near: a number, or an object with x, y and z."},
+        "tolerance": {"type": "number", "minimum": 0, "description": "Required by near: maximum difference, or distance for a vector."}
+      }
+    },
+    "waitFor": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A timeline entry that must appear after the step started (the cursor is taken before the action).",
+      "properties": {
+        "source": {"type": "string"},
+        "kind": {"type": "string"},
+        "client": {"type": "string"},
+        "resource": {"type": "string"},
+        "name": {"type": "string"},
+        "contains": {"type": "string"},
+        "pattern": {"type": "string", "description": "RE2 regular expression applied to the entry text."},
+        "dataMatch": {"description": "Partial JSON match on the entry data."},
+        "withinSec": {"type": "integer", "minimum": 1, "maximum": 300, "description": "Default 10."}
+      }
+    },
+    "expectNo": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "No matching timeline entry may appear for the whole period.",
+      "properties": {
+        "source": {"type": "string"},
+        "kind": {"type": "string"},
+        "client": {"type": "string"},
+        "resource": {"type": "string"},
+        "name": {"type": "string"},
+        "contains": {"type": "string"},
+        "pattern": {"type": "string"},
+        "dataMatch": {"description": "Partial JSON match on the entry data."},
+        "forSec": {"type": "integer", "minimum": 1, "maximum": 300, "description": "Default 3."}
+      }
+    },
+    "retry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "times": {"type": "integer", "minimum": 1, "maximum": 10, "description": "Extra attempts after the first failure."},
+        "delayMs": {"type": "integer", "minimum": 0, "maximum": 30000, "description": "Pause between attempts. Default 500."}
+      }
+    }
+  }
+}

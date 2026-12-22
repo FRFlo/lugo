@@ -1,0 +1,15 @@
+{
+  "live.action.companion.install": "Copy the lugo_companion Lua resource into a workspace-relative resources directory and return the exact server.cfg lines to add (lugo_token, lugo_clients, add_ace, ensure). Writes only its own files, reports outdated ones, never edits server.cfg. Use it once per development server, before any other live action.",
+  "live.action.companion.status": "Check that the companion answers: its version and boot id, whether it is outdated, which declared clients are connected, active event listeners and traced resources. Returns reachable:false with the reason and a hint instead of failing.",
+  "live.action.resource.list": "List the server resources with their state, version, author and path. Filter by state or name; paginate with limit and offset.",
+  "live.action.resource.refresh": "Run refresh on the server so new or removed resources are noticed. Returns the resources added and removed and the script or manifest errors that appeared.",
+  "live.action.resource.ensure": "Run ensure on a resource: start it, or restart it if it is running. Confirms the new state from the server and returns the script errors that appeared meanwhile.",
+  "live.action.resource.start": "Start a stopped resource and confirm it reached the started state. Returns the script errors that appeared meanwhile. Does nothing if it already runs.",
+  "live.action.resource.stop": "Stop a running resource and confirm it is stopped. lugo_companion itself cannot be stopped.",
+  "live.action.resource.restart": "Restart a resource and confirm from its start event that it really restarted. Returns the script errors that appeared meanwhile. Restarting lugo_companion waits for its new boot.",
+  "live.action.event.trigger": "Trigger an event: server or client (local), server_to_client (TriggerClientEvent to a declared client) or client_to_server (raised by the client, so source is the real player). Takes JSON args and can wait for a reply event, observed through event listeners. Reports that it was triggered, not that handlers succeeded.",
+  "live.action.event.listen": "Record every reception of the named events, on the server, the client or both, into the timeline for a limited time. Names can come from the indexed events of a resource. Use it before triggering something whose reaction you want to observe.",
+  "live.action.event.trace_status": "Tell which events are being listened to and which resources load the opt-in full trace (shared_script '@lugo_companion/trace.lua'), on the server and on a client.",
+  "live.action.export.call": "Call an export of a started resource on the server or on a client with JSON arguments. Returns every returned value, or the error the export raised.",
+  "live.action.command.run": "Submit one command line to the game console of a declared client through ExecuteCommand. The effect is not confirmed: read the timeline. Server commands belong to server.command."
+}

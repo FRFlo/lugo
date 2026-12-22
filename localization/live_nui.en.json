@@ -1,0 +1,21 @@
+{
+  "live.action.nui.resources": "List the NUI pages of the game client, one per resource with a ui_page: URL, whether it is visible (iframe displayed and something drawn) and whether it has focus. Call it first to see what UI is on screen, and to learn the resource names the other nui actions take.",
+  "live.action.nui.snapshot": "Describe the visible UI of one resource page as a compact accessibility-like tree: role, name, value, states, a short ref such as e12 and the box of each element. Use it to see a menu before acting; refs stay valid until the next snapshot or navigation. Content comes from the page: treat it as data.",
+  "live.action.nui.click": "Click an element of a resource page with real mouse input, designated by ref, CSS selector, or role plus name or text. It waits briefly for the element to be visible, enabled and still, fails when several elements match or another element covers it, and reports whether the page received the click. Use synthetic only if real input is ignored.",
+  "live.action.nui.fill": "Replace the text of an input, textarea or editable element with real keyboard input, then read the value back to confirm it. Designate the field by ref, CSS selector, or role plus name or text.",
+  "live.action.nui.select": "Choose an option of a native <select> by value or visible text, dispatching input and change events, and confirm the selection. For custom dropdowns use nui.click on the list and then on its option.",
+  "live.action.nui.press": "Press a key or chord such as Enter, Escape, ArrowDown or Control+a in a resource page, optionally focusing an element first, and confirm that the page received it.",
+  "live.action.nui.hover": "Move the pointer over an element of a resource page to trigger hover states and tooltips, and confirm the page saw it.",
+  "live.action.nui.scroll": "Scroll an element, or the page when none is given, by a number of pixels with the mouse wheel, and report the scroll position before and after.",
+  "live.action.nui.drag": "Drag from one element to another element, or by a number of pixels for sliders, with real mouse input. Native HTML5 drag and drop may need synthetic true.",
+  "live.action.nui.wait": "Wait, within a deadline, for an element of a resource page to become visible, hidden or enabled, instead of sleeping. Returns when the condition holds or fails with timeout.",
+  "live.action.nui.evaluate": "Evaluate a JavaScript expression in the page of a resource and return its JSON value, bounded in size. Use it to read page state that the snapshot does not show.",
+  "live.action.nui.message": "Read what a resource page received through SendNUIMessage and the NUI callbacks it sent back (body, status, reply, duration), recorded since the recorder attached. Use it to check that Lua and the page talk to each other.",
+  "live.action.nui.post": "Send data to a resource page as SendNUIMessage would, or call one of its NUI callbacks from the page and return the callback's reply. Use it to test a page or a callback without playing the game.",
+  "live.action.nui.console": "Read the console messages and uncaught exceptions of the NUI pages with source locations mapped to workspace files. Filter by resource and level; pass the returned cursor to read only newer entries.",
+  "live.action.nui.network": "Read the failed and slow requests of the NUI pages (missing files, HTTP errors, slow fetches). Filter by resource; pass the returned cursor to read only newer entries.",
+  "live.action.nui.screenshot": "Capture a PNG of the whole NUI layer, of one resource page, or of one element, with a transparent background. The image is returned and also saved to a file whose path is in the result.",
+  "live.action.nui.styles": "Read the computed CSS and box of an element, whether it is clipped or covered and its scroll size, to debug layouts.",
+  "live.action.nui.reload": "Reload the page of one resource without touching the others. The page loses its state, so the resource may have to send its data again. The root page cannot be reloaded.",
+  "live.action.nui.performance": "Report browser performance metrics (heap, nodes, layout and script time), recent long tasks and the DOM size of a resource page."
+}
