@@ -288,25 +288,35 @@ func (f *feature) dbActions() []live.Action {
 			},
 		},
 		{
-			Name:  "db.execute",
-			Input: object(`"sql"`, `"sql":{"type":"string","description":"One INSERT, REPLACE, UPDATE, DELETE, CREATE, ALTER, DROP, TRUNCATE or RENAME statement. DROP DATABASE, users, grants and file access are refused."},`+paramsProperty),
+			Name: "db.execute",
+			Input: object(`"sql"`, `"sql":{"type":"string","description":"Any SQL, sent to oxmysql as written: Lugo filters nothing, only the MySQL account limits what runs."},`+
+				paramsProperty+`,"maxRows":{"type":"integer","minimum":1,"maximum":1000,"description":"Rows kept when the statement returns some. Default 200."}`),
 			Run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 				var a queryArgs
 				if err := live.Decode(raw, &a); err != nil {
 					return nil, err
 				}
-				p, err := a.params(map[string]any{})
+				p := map[string]any{}
+				if a.MaxRows != 0 {
+					p["maxRows"] = a.MaxRows
+				}
+				p, err := a.params(p)
 				if err != nil {
 					return nil, err
 				}
 				var out struct {
-					AffectedRows int `json:"affectedRows"`
+					AffectedRows *int `json:"affectedRows"`
 				}
-				if err := f.server(ctx, "db.execute", p, &out); err != nil {
+				var result json.RawMessage
+				if err := f.server(ctx, "db.execute", p, &result); err != nil {
 					return nil, err
 				}
-				f.note(live.KindSQL, "db.execute", fmt.Sprintf("a write statement changed %d rows", out.AffectedRows))
-				return out, nil
+				text := "a statement returned rows"
+				if json.Unmarshal(result, &out) == nil && out.AffectedRows != nil {
+					text = fmt.Sprintf("a statement changed %d rows", *out.AffectedRows)
+				}
+				f.note(live.KindSQL, "db.execute", text)
+				return result, nil
 			},
 		},
 		{

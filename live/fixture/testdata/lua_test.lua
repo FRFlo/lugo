@@ -111,21 +111,6 @@ expectFail('invalid_argument', 'hole in parameters', G.guard, 'read', 'SELECT ?,
 expectFail('invalid_argument', 'nan parameter', G.guard, 'read', 'SELECT ?', { 0 / 0 })
 expectFail('invalid_argument', 'oversized statement', G.guard, 'read', 'SELECT ' .. ('1,'):rep(11000) .. '1')
 
-local write = {
-  { 'INSERT INTO t (a) VALUES (?)', { 1 } }, { 'UPDATE t SET a = ? WHERE id = ?', { 1, 2 } }, { 'DELETE FROM t' },
-  { 'CREATE TABLE x (a int)' }, { 'DROP TABLE x' }, { 'TRUNCATE TABLE t' }, { 'ALTER TABLE t ADD COLUMN b int' },
-  { 'REPLACE INTO t (a) VALUES (1);' }, { 'UPDATE `user` SET `role` = 1' }, { 'RENAME TABLE a TO b' },
-}
-for _, case in ipairs(write) do eq(failure(G.guard, 'write', case[1], case[2]), nil, 'write accepted ' .. case[1]) end
-local refusedWrite = {
-  'DROP DATABASE x', 'drop schema x', 'CREATE DATABASE x', 'GRANT ALL ON *.* TO a', 'REVOKE ALL ON *.* FROM a', 'CREATE USER x',
-  'ALTER USER x IDENTIFIED BY 1', 'DROP USER x', 'RENAME USER a TO b', 'SET PASSWORD = 1', 'SELECT 1', 'SHOW TABLES',
-  "INSERT INTO t SELECT * FROM x INTO OUTFILE '/tmp/x'", 'LOAD DATA INFILE "x" INTO TABLE t', "SELECT LOAD_FILE('x')",
-  'UPDATE mysql.user SET a = 1', 'DELETE FROM `mysql`.`user`', 'DROP TABLE sys.x', 'CREATE TRIGGER x', 'CREATE FUNCTION f',
-  'CREATE PROCEDURE p', 'CREATE EVENT e', 'INSERT INTO t VALUES (1); DROP TABLE t', 'INSERT INTO t VALUES (1) -- x',
-  'UPDATE t SET a = SLEEP(9)', 'UPDATE t SET a = 1 /* x */', 'ALTER INSTANCE ROTATE INNODB MASTER KEY', 'DROP TABLE information_schema.x',
-}
-for _, sql in ipairs(refusedWrite) do check(failure(G.guard, 'write', sql) ~= nil, 'write refused: ' .. sql) end
 
 -- oxmysql mock ----------------------------------------------------------------
 
@@ -199,9 +184,21 @@ reset()
 expectFail('not_allowed', 'db.query refuses writes', call, 'db.query', { sql = 'DELETE FROM users' })
 eq(#queries, 0, 'a refused statement never reaches the database')
 
-answers = { { pattern = 'UPDATE users', result = 4 } }
+answers = { { pattern = 'UPDATE users', result = { affectedRows = 4, insertId = 0 } } }
 eq(call('db.execute', { sql = 'UPDATE users SET a = ?', params = { 1 } }).affectedRows, 4, 'affected rows')
-expectFail('not_allowed', 'db.execute refuses DROP DATABASE', call, 'db.execute', { sql = 'DROP DATABASE es' })
+eq(lastQuery('query').params[1], 1, 'parameters reach oxmysql')
+answers = { { pattern = 'CALL', result = { { a = 1 }, { a = 2 } } } }
+local called = call('db.execute', { sql = 'CALL report()', maxRows = 1 })
+eq(called.rowCount, 1, 'rows returned by a statement are limited')
+eq(called.truncated, true, 'their truncation is reported')
+-- Nothing is filtered: the statement reaches oxmysql exactly as written.
+for _, sql in ipairs({ 'DROP DATABASE es', 'GRANT ALL ON *.* TO a', "SELECT LOAD_FILE('x')", 'CREATE TRIGGER x',
+  'INSERT INTO t VALUES (1); DROP TABLE t', 'UPDATE t SET a = 1 /* x */', 'SET @a = 1', 'UPDATE mysql.user SET a = 1' }) do
+  reset()
+  check(failure(call, 'db.execute', { sql = sql }) == nil, 'db.execute accepted ' .. sql)
+  eq(lastQuery('query') and lastQuery('query').sql, sql, 'sent as written')
+end
+expectFail('invalid_argument', 'params must be an array', call, 'db.execute', { sql = 'SELECT 1', params = 'x' })
 
 reset(); schemaAnswers()
 local schema = call('db.schema', {})

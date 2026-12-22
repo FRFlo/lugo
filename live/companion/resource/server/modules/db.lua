@@ -129,11 +129,8 @@ Lugo.method('db.schema', function(params)
   return { database = database, tables = result, truncated = truncated }
 end)
 
-Lugo.method('db.query', function(params)
-  local sql, args = F.guard('read', F.str(params, 'sql'), params.params)
-  local limit = F.int(params, 'maxRows', 1, maxPageRows, 200)
-  local result = await('query', sql, args)
-  if type(result) ~= 'table' then return { rows = {}, rowCount = 0, truncated = false } end
+-- page keeps the first rows of a result, within the row and size limits.
+local function page(result, limit)
   local rows, bytes, truncated = {}, 0, false
   for index, row in ipairs(result) do
     bytes = bytes + size(row)
@@ -141,16 +138,34 @@ Lugo.method('db.query', function(params)
       truncated = true
       break
     end
-    rows[index] = Lugo.json.object(row)
+    rows[index] = type(row) == 'table' and Lugo.json.object(row) or row
   end
   return { rows = rows, rowCount = #rows, totalRows = #result, truncated = truncated }
+end
+
+Lugo.method('db.query', function(params)
+  local sql, args = F.guard('read', F.str(params, 'sql'), params.params)
+  local limit = F.int(params, 'maxRows', 1, maxPageRows, 200)
+  local result = await('query', sql, args)
+  if type(result) ~= 'table' then return { rows = {}, rowCount = 0, truncated = false } end
+  return page(result, limit)
 end)
 
+-- db.execute sends the statement to oxmysql as it is: the user chose to give
+-- the agent the whole database, so only the MySQL account limits it.
 Lugo.method('db.execute', function(params)
-  local sql, args = F.guard('write', F.str(params, 'sql'), params.params)
-  local affected = await('update', sql, args)
+  local sql = F.str(params, 'sql')
+  local args = params.params
+  if args ~= nil and type(args) ~= 'table' then Lugo.fail('invalid_argument', 'params must be an array') end
+  local limit = F.int(params, 'maxRows', 1, maxPageRows, 200)
+  local result = await('query', sql, args or {})
   Lugo.record({ kind = 'sql', name = 'db.execute', text = cut(sql:sub(1, 200)) })
-  return { affectedRows = tonumber(affected) or 0 }
+  if type(result) == 'number' then return { affectedRows = result } end
+  if type(result) ~= 'table' then return { affectedRows = 0 } end
+  if result.affectedRows ~= nil then
+    return { affectedRows = tonumber(result.affectedRows) or 0, insertId = tonumber(result.insertId), changedRows = tonumber(result.changedRows) }
+  end
+  return page(result, limit)
 end)
 
 -- table resolves a requested table against the live schema.

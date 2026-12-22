@@ -1,4 +1,4 @@
--- SQL guard. The companion is the trust boundary for the database, so a
+-- SQL guard for db.query, which must only read: a
 -- statement it cannot tokenize without ambiguity is refused rather than
 -- interpreted: no comments, no backslashes, one statement, values as parameters.
 LugoFixture = LugoFixture or {}
@@ -29,13 +29,6 @@ local modes = {
     deny = deny({ 'INTO', 'FOR', 'LOCK', 'SET', 'ANALYZE' }),
     schemas = set({ 'mysql' }),
     what = 'db.query only runs SELECT, SHOW, DESCRIBE or EXPLAIN; use db.execute to change data',
-  },
-  write = {
-    first = set({ 'INSERT', 'REPLACE', 'UPDATE', 'DELETE', 'CREATE', 'ALTER', 'DROP', 'TRUNCATE', 'RENAME' }),
-    deny = deny({ 'DATABASE', 'SCHEMA', 'GRANT', 'REVOKE', 'USER', 'ROLE', 'INSTANCE', 'SERVER',
-      'TABLESPACE', 'PROCEDURE', 'FUNCTION', 'TRIGGER', 'EVENT', 'LOGFILE' }),
-    schemas = set({ 'mysql', 'sys', 'information_schema', 'performance_schema' }),
-    what = 'db.execute runs one INSERT, REPLACE, UPDATE, DELETE, CREATE, ALTER, DROP, TRUNCATE or RENAME statement',
   },
 }
 
@@ -128,7 +121,7 @@ local function checkParams(params, placeholders)
   return params
 end
 
--- F.guard validates sql for a mode ('read' or 'write') and returns the
+-- F.guard validates sql for a mode ('read') and returns the
 -- statement to run and its parameters, or aborts with a stable code.
 function F.guard(mode, sql, params)
   local policy = modes[mode]

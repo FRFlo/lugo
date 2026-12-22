@@ -206,21 +206,25 @@ certificate (`--tls-cert`, `--tls-key`) to listen on a network interface. The
 agent serves only the actions that run where the game runs, and its timeline is
 merged into the main one. A stop on either computer stops both.
 
-## Protect the database
+## The database
 
-Starting a server runs the scripts of every resource. Some write to the database
-on their own, for example to delete old rows, and Lugo neither sees this coming
-nor can stop it. `lugo_db_query` refuses to write, but that only concerns what
-the agent sends. To be sure that nothing is written, protect the database itself
-before the first start:
+`lugo_db_query` only reads. `lugo_db_execute` gives the agent the whole
+database: it sends any statement to oxmysql as written, procedures, triggers,
+grants and several statements at once included, so only the rights of the
+server's MySQL account limit what runs. Take a `lugo_db_snapshot` of the tables
+you care about before changing them.
+
+Starting a server also runs the scripts of every resource, and some write to the
+database on their own. To keep a database untouched, protect it before the
+first start:
 
 - use a copy of the database on a separate MySQL instance, or
 - start that instance with `super_read_only=ON` (`read_only=ON` on MariaDB, with
   an account that cannot bypass it), or
 - give the server an account that only has `SELECT`.
 
-`tools` in the [configuration](configuration.md) also hides the features that can
-change data, but it does not affect the resources.
+`tools` in the [configuration](configuration.md) can also hide `db` or
+`db.execute`, but it does not affect the resources.
 
 ## Limits
 
