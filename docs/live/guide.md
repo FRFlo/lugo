@@ -58,7 +58,7 @@ or use the prompt `lugo_fivem_setup`. Then:
    here too. A panel key or a txAdmin password is never an argument: the error
    names the file where you save it yourself, then the agent applies again.
 4. Lugo generates the companion token, writes its configuration, installs the
-   companion in `resources/[lugo]`, adds a marked block to `server.cfg` (the
+   companion in `resources/[lugo]`, adds a marked block at the end of `server.cfg` (the
    original is kept as `server.cfg.lugo-backup`) and enables the tools without
    restarting your editor.
 5. The agent restarts the server, finds your player identifier with the console

@@ -50,7 +50,7 @@ func read(t *testing.T, path string) string {
 func TestEditServerCfg(t *testing.T) {
 	cfg := []byte("sv_hostname \"x\"\r\n  ensure mapmanager\r\nensure garage")
 	first := editServerCfg(cfg, []string{"set a 1"})
-	want := "sv_hostname \"x\"\r\n" + blockStart + "\r\nset a 1\r\n" + blockEnd + "\r\n\r\n  ensure mapmanager\r\nensure garage"
+	want := "sv_hostname \"x\"\r\n  ensure mapmanager\r\nensure garage\r\n\r\n" + blockStart + "\r\nset a 1\r\n" + blockEnd + "\r\n"
 	if string(first) != want {
 		t.Fatalf("got %q\nwant %q", first, want)
 	}
@@ -62,6 +62,11 @@ func TestEditServerCfg(t *testing.T) {
 	}
 	if got := editServerCfg([]byte("exec more.cfg"), []string{"x"}); !strings.HasPrefix(string(got), "exec more.cfg\n\n"+blockStart) {
 		t.Fatalf("append: %q", got)
+	}
+	// A block written before the first ensure by an older version moves to the end.
+	old := "sv_hostname x\n" + blockStart + "\nset a 1\n" + blockEnd + "\n\nensure garage\n"
+	if got, want := string(editServerCfg([]byte(old), []string{"set a 1"})), "sv_hostname x\nensure garage\n\n"+blockStart+"\nset a 1\n"+blockEnd+"\n"; got != want {
+		t.Fatalf("move: got %q\nwant %q", got, want)
 	}
 	for _, damaged := range []string{blockStart + "\n", blockEnd + "\n" + blockStart, string(first) + "\n" + string(first)} {
 		if editServerCfg([]byte(damaged), nil) != nil {
@@ -127,7 +132,7 @@ func TestLocalInstallation(t *testing.T) {
 	}
 	token := strings.TrimSpace(read(t, filepath.Join(filepath.Dir(configPath), "companion.token")))
 	cfg := read(t, cfgPath)
-	if len(token) != 64 || !strings.Contains(cfg, `set lugo_token "`+token+`"`) || !strings.Contains(cfg, `set lugo_clients "license:abc"`) || strings.Index(cfg, "ensure lugo_companion") > strings.Index(cfg, "ensure garage") {
+	if len(token) != 64 || !strings.Contains(cfg, `set lugo_token "`+token+`"`) || !strings.Contains(cfg, `set lugo_clients "license:abc"`) || strings.Index(cfg, "ensure lugo_companion") < strings.Index(cfg, "ensure garage") {
 		t.Fatalf("server.cfg:\n%s", cfg)
 	}
 	if encoded, _ := json.Marshal(result); strings.Contains(string(encoded), token) {

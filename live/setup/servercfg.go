@@ -2,7 +2,6 @@ package setup
 
 import (
 	"bytes"
-	"regexp"
 	"strings"
 )
 
@@ -11,12 +10,10 @@ const (
 	blockEnd   = "# <<< Lugo live control"
 )
 
-var startsResource = regexp.MustCompile(`(?i)^\s*(ensure|start)\s`)
-
-// editServerCfg replaces the managed block, or adds it before the first
-// started resource so that the companion can trace them. It is idempotent and
-// keeps the line endings and everything else. It returns nil when the markers
-// are damaged.
+// editServerCfg puts the managed block at the end of server.cfg, moving it
+// there when it is elsewhere, so that everything the file sets and starts
+// comes first. It is idempotent and keeps the line endings and everything
+// else. It returns nil when the markers are damaged.
 func editServerCfg(cfg []byte, lines []string) []byte {
 	newline := "\n"
 	if bytes.Contains(cfg, []byte("\r\n")) {
@@ -31,17 +28,20 @@ func editServerCfg(cfg []byte, lines []string) []byte {
 		}
 		after := text[end+len(blockEnd):]
 		after = strings.TrimPrefix(strings.TrimPrefix(after, "\r"), "\n")
-		return []byte(text[:start] + block + after)
-	}
-	offset := 0
-	for line := range strings.SplitAfterSeq(text, "\n") {
-		if startsResource.MatchString(line) {
-			return []byte(text[:offset] + block + newline + text[offset:])
+		before := text[:start]
+		if strings.TrimSpace(after) == "" {
+			return []byte(before + block)
 		}
-		offset += len(line)
+		// Older versions put the block before the first started resource,
+		// followed by a blank line.
+		after = strings.TrimPrefix(strings.TrimPrefix(after, "\r"), "\n")
+		text = before + after
 	}
 	if text != "" && !strings.HasSuffix(text, "\n") {
 		text += newline
+	}
+	if text == "" {
+		return []byte(block)
 	}
 	return []byte(text + newline + block)
 }

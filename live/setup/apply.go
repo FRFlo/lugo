@@ -260,7 +260,7 @@ func (p *Plan) next(out *Outcome) []string {
 		restart = "Ask the user to restart the server."
 	}
 	if out.ManualFile != "" {
-		steps = append(steps, "Ask the user to copy the lines of "+out.ManualFile+" into server.cfg, before the first ensure, and wait for their confirmation. They contain a secret token: never read, print or copy that file yourself.")
+		steps = append(steps, "Ask the user to copy the lines of "+out.ManualFile+" at the end of server.cfg, and wait for their confirmation. They contain a secret token: never read, print or copy that file yourself.")
 		if p.resources == "" {
 			steps = append(steps, "The companion resource was not copied: call lugo_companion_install with a workspace directory that is synchronized with the server.")
 		}
